@@ -4,7 +4,7 @@
  else root.HotBPracticeScheduler=api;
 })(typeof globalThis!=='undefined'?globalThis:this,function(){
  const DEFAULT_BLOCK_COUNT=10,MAX_BLOCK_COUNT=15,BLOCK_MINUTES=12;
- const validDuration=value=>{const duration=Number(value)||120;return duration>=60&&duration<=180&&(duration%BLOCK_MINUTES===0||duration===90)?duration:120};
+ const validDuration=value=>{const duration=Number(value);return Number.isInteger(duration)&&duration>=60&&duration<=180?duration:120};
  const fixedActivities=['Stretch','Tee Work'];
  const pad=value=>String(value).padStart(2,'0');
  function blockTimes(startTime='18:00',durationMinutes=120){
@@ -21,7 +21,7 @@
  }
  function buildSchedule(players,startTime='18:00',durationMinutes=120,options={}){
   // Keep the normal catcher-first policy; try coach-assisted warm-ups only if a short practice cannot otherwise fit required work.
-  if(Number(durationMinutes)===90&&!options._shortWarmupRetry){
+  if(Number(durationMinutes)<120&&!options._shortWarmupRetry){
    const base=buildSchedule(players,startTime,durationMinutes,{...options,_shortWarmupRetry:'normal'});
    if(!base.feasibilityErrors.length&&!validate(base).length)return base;
    if((players||[]).filter(p=>p.isCatcher&&p.canCatch!==false).length===1){
@@ -77,7 +77,7 @@
   const rotatedPitchers=orderedPitchers.length?orderedPitchers.slice((weekNumber%orderedPitchers.length+orderedPitchers.length)%orderedPitchers.length).concat(orderedPitchers.slice(0,(weekNumber%orderedPitchers.length+orderedPitchers.length)%orderedPitchers.length)):[];
   let pitcherGroups=[];
   if(pitchers.length===1&&plannedSessionCount>1){
-   const pitcherSessionCount=Math.min(2,plannedSessionCount-1);
+   const pitcherSessionCount=Math.min(2,plannedSessionCount);
    pitcherGroups=[Array(pitcherSessionCount).fill(orderedPitchers[0]),...Array.from({length:plannedSessionCount-pitcherSessionCount},()=>[null])];
    if(plannedSessionCount>pitcherSessionCount)feasibilityErrors.push(`${activeAttendees.length} available players require ${plannedSessionCount} Live blocks, but ${orderedPitchers[0].name} can safely cover only ${pitcherSessionCount}. Add another pitcher, make an attending pitcher available, or adjust attendance.`);
   }else if(pitchers.length){
