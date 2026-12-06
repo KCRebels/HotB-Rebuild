@@ -1,0 +1,17 @@
+name: Regional practice regression
+on:
+  push:
+    branches: [main, practice-reliability-dec6]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  practice:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: node --check app-coach-rebels-portals-v10.js
+      - run: node practice-regional-regression.test.js
