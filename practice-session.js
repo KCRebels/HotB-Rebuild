@@ -28,7 +28,7 @@
  }
  function layout(plan){
   const blockMs=(Number(plan?.blockMinutes)||12)*60000,transitionMs=Math.min(60000,Math.max(0,blockMs-60000)),workMs=blockMs-transitionMs;
-  const blockCount=Number(plan?.times?.length)||10;return{blockMs,transitionMs,workMs,blockCount,totalMs:Number(plan?.durationMinutes)===90?90*60000:blockMs*blockCount-transitionMs};
+  const blockCount=Number(plan?.times?.length)||10;return{blockMs,transitionMs,workMs,blockCount,totalMs:Number(plan?.durationMinutes)>0?Number(plan.durationMinutes)*60000:blockMs*blockCount-transitionMs};
  }
  function timing(plan,clock,now=Date.now()){
   if(!plan||!clock?.running||!clock.startAt)return null;
