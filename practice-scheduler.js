@@ -84,6 +84,13 @@
   const hitterSessionsNeeded=Math.ceil(activeAttendees.length/3);
   const orderedPitchers=pitchers.slice().sort((a,b)=>a.availableUntilBlock-b.availableUntilBlock||a.availableFromBlock-b.availableFromBlock||a.name.localeCompare(b.name));
   const plannedSessionCount=pitchers.length?Math.max(pitchers.length,hitterSessionsNeeded):0;
+  const frontCapacity=Math.max(0,BLOCK_COUNT-2-plannedSessionCount)*6+1;
+  // Full-attendance players who have not completed pre-practice cannot use
+  // the first two blocks for Front Toss. Live blocks exclude Front Toss.
+  // Prove capacity failures before enumerating pitcher permutations.
+  const ordinary=activeAttendees.filter(p=>!p.prePracticeComplete);
+  if(ordinary.length>frontCapacity)feasibilityErrors.push(`This ${duration}-minute practice has room for at most ${frontCapacity} Front Toss hitters after mandatory Warm-Up, Tee Work and ${plannedSessionCount} Live blocks. ${ordinary.length} players need Front Toss. Increase the duration or adjust attendance; no valid rotation exists under the current station rules.`);
+
   const rotatedPitchers=orderedPitchers.length?orderedPitchers.slice((weekNumber%orderedPitchers.length+orderedPitchers.length)%orderedPitchers.length).concat(orderedPitchers.slice(0,(weekNumber%orderedPitchers.length+orderedPitchers.length)%orderedPitchers.length)):[];
   let pitcherGroups=[];
   if(pitchers.length===1&&plannedSessionCount>1){
