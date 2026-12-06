@@ -3804,8 +3804,18 @@ async function activatePlayerPlans(){
   // Reconcile finished or abandoned publications without overwriting a live clock.
   if(conflicting.length){
    const conflictIds=[...new Set(conflicting.map(({snapshot})=>snapshot.data()?.activePractice?.id).filter(Boolean))];
-   const terminal=active=>{const clock=active?.clock||{};return !!active&&((clock.status==='finished'&&!!clock.endedAt)||((!clock.status||clock.status==='not-started')&&!clock.startedAt&&!clock.endedAt))};
-   if(!conflicting.every(({snapshot})=>terminal(snapshot.data()?.activePractice)))throw new Error('portal-activation-live-practice-conflict');
+   const terminal=active=>{
+    const clock=active?.clock||{};
+    if(!active)return false;
+    if(clock.status==='finished'&&clock.endedAt)return true;
+    if((!clock.status||clock.status==='not-started')&&!clock.startedAt&&!clock.endedAt)return true;
+    // An orphaned running clock from a previous day cannot still represent
+    // today's live rotation. Only expire clocks with a verifiable start time
+    // and more than a full day elapsed; ambiguous timestamps remain protected.
+    const raw=clock.startedAt,started=typeof raw==='string'?Date.parse(raw):typeof raw==='number'?raw:typeof raw?.toMillis==='function'?raw.toMillis():NaN;
+    return clock.status==='running'&&Number.isFinite(started)&&Date.now()-started>86400000;
+   };
+   if(!conflicting.every(({snapshot})=>terminal(snapshot.data()?.activePractice)))throw new Error('portal-activation-live-practice-conflict: '+conflicting.map(({target,snapshot})=>{const a=snapshot.data()?.activePractice,c=a?.clock||{};return (target.name||target.type)+' ['+(c.status||'unknown')+', started '+(typeof c.startedAt==='string'?c.startedAt:'unavailable')+']'}).join('; '));
    const knownIds=[...new Set([...activationTargets.map(t=>t.id),...db.roster.map(p=>p.portalId),db.coachPortal?.portalId,db.jenkinsCoachPortal?.portalId,...(db.activePortalPractice?.guestPlayerPortalIds||[]),...(db.activePortalPractice?.guestCoachPortalIds||[])].filter(Boolean))];
    await cloudStore.runTransaction(async tx=>{
     const docs=await Promise.all(knownIds.map(async id=>({id,snapshot:await tx.get(portalDoc(id))})));
