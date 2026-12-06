@@ -29,7 +29,7 @@ for(const d of [60,75,90,105,120,135,150,165,180]){
  const saved=session.create({plan,clock,setupState:{durationMinutes:d},portalState:{id:'isolated-test',active:true}});
  const restored=session.restore(saved,1000+(d*60000-1000));assert.equal(restored.plan.durationMinutes,d);assert.equal(restored.clock.lastBlock,count);assert.equal(restored.portalState.id,'isolated-test');
  const full=scheduler.buildSchedule(roster.map(p=>({...p,requiresPitchWarmup:p.name!=='Makenna'})),'17:30',d);
- if(d<120)assert.ok(full.feasibilityErrors.some(x=>x.includes('Front Toss hitters')));else{assert.deepEqual(full.feasibilityErrors,[]);assert.deepEqual(scheduler.validate(full),[])}
+ if(d<105)assert.ok(full.feasibilityErrors.some(x=>x.includes('Front Toss hitters')));else{assert.deepEqual(full.feasibilityErrors,[]);assert.deepEqual(scheduler.validate(full),[]);if(d===105){assert.equal(full.players.length,14);assert.equal(full.durationMinutes,105);assert.equal(full.frontTossAssignments.length,14);assert.equal(full.fallbackWarnings.filter(x=>x.includes('uses 4 players at Front Toss')).length,2)}}
  cases++;
 }
 for(const d of [90,120,150,180])for(const mode of ['full','late','early','mixed','no catcher','no pitcher']){
