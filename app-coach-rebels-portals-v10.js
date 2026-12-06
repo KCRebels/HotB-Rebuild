@@ -1123,7 +1123,7 @@ if(restoredPracticeCandidate?.stage==='setup'&&!restoredPracticeCandidate.plan&&
   }
  }
  // Resolution snapshots restore from the failed 120-minute source attempt. Block 11 is apply-transaction-only.
- if(Number(practiceSetupState.durationMinutes)!==120){practiceSetupState.durationMinutes=120}
+ if(!Number.isInteger(Number(practiceSetupState.durationMinutes))||Number(practiceSetupState.durationMinutes)<60||Number(practiceSetupState.durationMinutes)>180||Number(practiceSetupState.durationMinutes)===132){practiceSetupState.durationMinutes=120}
  practiceSection='setup';
  // Full Resolution validation depends on roster/model helpers declared later in this
  // script, so startup only restores the snapshot here. The first normal render/bind
@@ -3061,7 +3061,7 @@ function practiceAttendanceRoster(){return [...db.roster,...practiceGuestPlayers
 function guestRolePosition(role){return role==='Pitcher'?'P':role==='Catcher'?'C':'UT'}
 function practicePlayerByName(name){return practiceAttendanceRoster().find(player=>player.name===name)}
 function practiceAvailability(startTime,durationMinutes,arrival,departure){
- const start=practiceTimeMinutes(startTime),duration=Number(durationMinutes)||120,blockMinutes=12,blockCount=duration>=60&&duration<=180&&(duration%blockMinutes===0||duration===90)?Math.ceil(duration/blockMinutes):10;
+ const start=practiceTimeMinutes(startTime),duration=Number(durationMinutes)||120,blockMinutes=12,blockCount=Number.isInteger(duration)&&duration>=60&&duration<=180?Math.ceil(duration/blockMinutes):10;
  const arrive=practiceTimeMinutes(arrival||startTime),leave=practiceTimeMinutes(departure||practiceEndValue(startTime,durationMinutes));
  if(start===null||!blockCount||arrive===null||leave===null)return {availableFromBlock:-1,availableUntilBlock:-1};
  const end=start+duration;
@@ -3122,7 +3122,7 @@ function portalPracticeClockValues(practice=portalData?.activePractice,now=Date.
  else if(raw&&Number.isFinite(Number(raw.seconds)))startMs=Number(raw.seconds)*1000+Math.floor(Number(raw.nanoseconds||0)/1000000);
  if(!Number.isFinite(startMs))return {block:'Syncing',left:'—',transition:false,currentBlock:0,ended:false};
  const blockMs=(Number(practice.blockMinutes)||12)*60000,blockCount=Number(practice.blockCount)||Number(practice.schedule?.length)||10;
- const rotateMs=60000,workMs=Math.max(0,blockMs-rotateMs),totalMs=Number(practice.durationMinutes)===90?90*60000:blockMs*blockCount-rotateMs;
+ const rotateMs=60000,workMs=Math.max(0,blockMs-rotateMs),totalMs=Number(practice.durationMinutes)>0?Number(practice.durationMinutes)*60000:blockMs*blockCount-rotateMs;
  const elapsed=Math.max(0,Number(now)-startMs+Math.max(0,Number(clock.elapsedOffsetMs)||0));
  if(elapsed>=totalMs)return {block:'DONE!',left:'0:00',transition:false,currentBlock:blockCount,ended:true};
  const currentBlock=Math.min(blockCount,Math.floor(elapsed/blockMs)+1),within=elapsed%blockMs;
@@ -3315,7 +3315,7 @@ function practiceAttendanceRow(player,index,selected,startTime,duration,endTime)
 }
 function practiceSetup(){
  if(!practiceSetupOpenSnapshot){try{practiceSetupOpenSnapshot={setupState:JSON.parse(JSON.stringify(practiceSetupState)),resolution:practiceResolution?JSON.parse(JSON.stringify(practiceResolution)):null,activePracticeSession:db.activePracticeSession?JSON.parse(JSON.stringify(db.activePracticeSession)):null}}catch(error){console.error('HotB could not capture Build Practice open state.',error)}}
- const roster=practiceAttendanceRoster(),savedNames=Array.isArray(practiceSetupState.selectedNames)?practiceSetupState.selectedNames:null,selected=new Set(savedNames===null?roster.filter(player=>!['Brynna Peter','Claire Jack'].includes(player.name)&&!player.isPracticeGuest).map(player=>player.name):savedNames),duration=practiceSetupState.durationMinutes||120,durationOptions=[60,72,84,90,96,108,120,132,144,156,168,180],startTime=practiceSetupState.startTime||'17:30',endTime=practiceEndValue(startTime,duration),guests=practiceGuestPlayers(),guestCoaches=practiceGuestCoaches();
+ const roster=practiceAttendanceRoster(),savedNames=Array.isArray(practiceSetupState.selectedNames)?practiceSetupState.selectedNames:null,selected=new Set(savedNames===null?roster.filter(player=>!['Brynna Peter','Claire Jack'].includes(player.name)&&!player.isPracticeGuest).map(player=>player.name):savedNames),duration=practiceSetupState.durationMinutes||120,durationOptions=[60,75,90,105,120,135,150,165,180],startTime=practiceSetupState.startTime||'17:30',endTime=practiceEndValue(startTime,duration),guests=practiceGuestPlayers(),guestCoaches=practiceGuestCoaches();
  return `${practiceSectionHeader('Build Practice')}
  <div class="panel practice-setup no-print"><div class="practice-intro"><h2>Who Is At Practice?</h2><p>Select everyone attending. HotB will build the practice with no downtime.</p></div>
  <div class="practice-attendance-tools"><button class="btn" id="practiceSelectAll">All</button><button class="btn" id="practiceSelectNone">None</button><label>Start Time<div class="practice-field-shell practice-time-shell"><input class="input" id="practiceStartTime" type="time" value="${esc(startTime)}" aria-label="Practice start time"><span id="practiceStartTimeDisplay">${esc(window.HotBPracticeScheduler.blockTimes(startTime,duration)[0].start)}</span></div></label><label>Duration<div class="practice-field-shell"><select class="input" id="practiceDuration">${durationOptions.map(minutes=>`<option value="${minutes}" ${minutes===duration?'selected':''}>${minutes} Minutes</option>`).join('')}</select></div></label>></div>
@@ -3372,7 +3372,7 @@ function playerPracticePortalPayload(name,activatedAt=null,clockOverride=null){
  portalSchedule.forEach(entry=>{const drill=portalAssignmentDrillName(entry.assignment);if(!drill||assigned.has(drill))return;const station=String(entry.assignment).match(/^Drill Station (\d+)/i);assigned.set(drill,station?`Drill Station ${station[1]}`:/^Machine\b/i.test(entry.assignment)?'Machine':/^Front Toss\b/i.test(entry.assignment)?'Front Toss':'Assigned Drill')});
  const drillAssignments=[...assigned].map(([name,location])=>({name,location})),assignedDrills=drillAssignments.map(item=>item.name);
  const publishedAt=String(db.playerFocusLastReviewed?.[name]||''),archive=playerFocusArchive(name),publishedFocus=(publishedAt&&archive.find(item=>String(item?.publishedAt||'')===publishedAt))||archive.slice().sort((a,b)=>String(b?.publishedAt||b?.archivedAt||'').localeCompare(String(a?.publishedAt||a?.archivedAt||'')))[0]||null,focusDrills=Array.isArray(publishedFocus?.drills)?publishedFocus.drills.map(item=>typeof item==='string'?item:item?.name||item?.drill||'').filter(Boolean):[];
- return {id:practicePlan.portalDraftId,title:'This Week’s Hitting Practice',playerName:practiceFirstName(name),role:practiceRole(player||{name,positions:''}),startLabel:practicePlan.times?.[0]?.start||practicePlan.startTime,blockMinutes:practicePlan.blockMinutes,blockCount:practicePlan.times?.length||10,activatedAt:activatedAt||new Date().toISOString(),clock:clockOverride||{status:'not-started',startedAt:null,endedAt:null},schedule:portalSchedule,drills:assignedDrills,drillAssignments,focusDrills};
+ return {id:practicePlan.portalDraftId,title:'This Week’s Hitting Practice',playerName:practiceFirstName(name),role:practiceRole(player||{name,positions:''}),startLabel:practicePlan.times?.[0]?.start||practicePlan.startTime,blockMinutes:practicePlan.blockMinutes,durationMinutes:practicePlan.durationMinutes,blockCount:practicePlan.times?.length||10,activatedAt:activatedAt||new Date().toISOString(),clock:clockOverride||{status:'not-started',startedAt:null,endedAt:null},schedule:portalSchedule,drills:assignedDrills,drillAssignments,focusDrills};
 }
 function buildCoachPracticeSchedule(plan,drills=[]){
  const blockCount=plan?.times?.length||plan?.blocks?.length||0;
@@ -3418,7 +3418,7 @@ function coachPracticePortalPayload(activatedAt=null){
   return {block:Number(source.block)||index+1,time:source.time||(time?`${time.start}–${time.end}`:block?`${block.start}–${block.end}`:''),assignment:String(source.assignment||'Coaching').trim()||'Coaching'};
  });
  const players=(practicePlan.players||[]).filter(player=>(player.availableFromBlock??0)<(player.availableUntilBlock??blockCount)).map(player=>({name:practiceFirstName(player.name),role:practiceRole(practicePlayerByName(player.name)||player),schedule:playerPracticePortalPayload(player.name,activatedAt).schedule}));
- return{id:practicePlan.portalDraftId,title:'This Week’s Hitting Practice',coachName:db.coachPortal?.name||'Coach',startLabel:practicePlan.times?.[0]?.start||practicePlan.startTime,blockMinutes:practicePlan.blockMinutes,blockCount,activatedAt:activatedAt||new Date().toISOString(),clock:practiceClockPortalPayload(),schedule,players,drills:practiceAllSelectedDrills().map(drill=>drill.name)};
+ return{id:practicePlan.portalDraftId,title:'This Week’s Hitting Practice',coachName:db.coachPortal?.name||'Coach',startLabel:practicePlan.times?.[0]?.start||practicePlan.startTime,blockMinutes:practicePlan.blockMinutes,durationMinutes:practicePlan.durationMinutes,blockCount,activatedAt:activatedAt||new Date().toISOString(),clock:practiceClockPortalPayload(),schedule,players,drills:practiceAllSelectedDrills().map(drill=>drill.name)};
 }
 function archiveCompletedPractice(completedAt=new Date()){
  if(!practicePlan||!window.HotBPracticeHistory)return;
@@ -3847,7 +3847,7 @@ async function activatePlayerPlans(){
   permanentPlayers.forEach(player=>{const activationDoc=activationDocs.find(({target})=>target.id===player.portalId),remote=activationDoc?.snapshot?.exists?activationDoc.snapshot.data()||{}:{},activePractice={...playerPracticePortalPayload(player.name,activationTimestamp),clock:{status:'not-started',startedAt:null,endedAt:null}};if(Array.isArray(remote?.focus?.drills))activePractice.focusDrills=remote.focus.drills.map(item=>typeof item==='string'?item:item?.name||item?.drill||'').filter(Boolean);batch.update(portalDoc(player.portalId),{activePractice,updatedAt:firebase.firestore.FieldValue.serverTimestamp()})});
   jenkinsPlayers.forEach(player=>batch.update(portalDoc(player.portalId),jenkinsPortalResetPayload(player,playerPracticePortalPayload(player.name,activationTimestamp),'active')));
   if(db.coachPortal?.portalId){const activePractice={...coachPracticePortalPayload(activationTimestamp),coachName:db.coachPortal.name||'Coach'};batch.update(portalDoc(db.coachPortal.portalId),{activePractice,updatedAt:firebase.firestore.FieldValue.serverTimestamp()})}
-  if(db.jenkinsCoachPortal?.portalId){const base=coachPracticePortalPayload(activationTimestamp),jenkinsNames=new Set(jenkinsPlayers.map(player=>practiceFirstName(player.name))),activePractice={id:base.id,title:base.title,coachName:'Mark Jenkins',startLabel:base.startLabel,blockMinutes:base.blockMinutes,blockCount:base.blockCount,activatedAt:base.activatedAt,clock:base.clock,jenkinsPlayers:(base.players||[]).filter(player=>jenkinsNames.has(practiceFirstName(player.name)))};batch.update(portalDoc(db.jenkinsCoachPortal.portalId),{expired:false,accessStatus:'active',activePractice,updatedAt:firebase.firestore.FieldValue.serverTimestamp()})}
+  if(db.jenkinsCoachPortal?.portalId){const base=coachPracticePortalPayload(activationTimestamp),jenkinsNames=new Set(jenkinsPlayers.map(player=>practiceFirstName(player.name))),activePractice={id:base.id,title:base.title,coachName:'Mark Jenkins',startLabel:base.startLabel,blockMinutes:base.blockMinutes,durationMinutes:base.durationMinutes,blockCount:base.blockCount,activatedAt:base.activatedAt,clock:base.clock,jenkinsPlayers:(base.players||[]).filter(player=>jenkinsNames.has(practiceFirstName(player.name)))};batch.update(portalDoc(db.jenkinsCoachPortal.portalId),{expired:false,accessStatus:'active',activePractice,updatedAt:firebase.firestore.FieldValue.serverTimestamp()})}
   for(const guest of activeGuests)batch.update(portalDoc(guest.portalId),{expired:false,accessStatus:'active',activePractice:playerPracticePortalPayload(guest.name,activationTimestamp),updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
   for(const guest of activeGuestCoaches){const activePractice={...coachPracticePortalPayload(activationTimestamp),coachName:guest.name};batch.update(portalDoc(guest.portalId),{expired:false,accessStatus:'active',activePractice,updatedAt:firebase.firestore.FieldValue.serverTimestamp()})}
   const pendingPortalPractice={active:true,id:practicePlan.portalDraftId,activatedAt:activationTimestamp,players:[...attending],playerPortals:db.roster.filter(player=>attending.has(player.name)&&player.portalId).map(player=>({name:player.name,portalId:player.portalId,isTeamJenkins:!!player.isTeamJenkins})),guestPlayerPortalIds:practiceGuestPlayers().filter(guest=>attending.has(guest.name)&&guest.portalId).map(guest=>guest.portalId),guestCoachPortalIds:practiceGuestCoaches().filter(guest=>guest.portalId).map(guest=>guest.portalId),jenkinsCoachPortalId:db.jenkinsCoachPortal?.portalId||'',coachPortalId:db.coachPortal?.portalId||''};
@@ -5868,7 +5868,7 @@ function bind(){
     practiceResolutionApplyDraftId=null;practiceResolutionApplyOwnedDraftId=null;practiceResolutionApplyToken=null;
     practicePlan=null;practiceResolution=null;modal=null;
     if(safeSetup&&Number(safeSetup.durationMinutes)===120)practiceSetupState=safeSetup;
-    else if(Number(practiceSetupState.durationMinutes)!==120)practiceSetupState.durationMinutes=120;
+    else if(!Number.isInteger(Number(practiceSetupState.durationMinutes))||Number(practiceSetupState.durationMinutes)<60||Number(practiceSetupState.durationMinutes)>180||Number(practiceSetupState.durationMinutes)===132)practiceSetupState.durationMinutes=120;
     db.activePracticeSession=null;
     try{save()}catch(error){console.error('HotB could not persist normalized Practice Resolution recovery.',error)}
     endResolutionApply();
@@ -6152,7 +6152,7 @@ function persistPracticeDraft(){
  }
  // Setup drafts never persist the temporary 132-minute apply state. A verified
  // Resolution snapshot itself is also defined as the failed 120-minute source.
- const draftDuration=Number(practiceSetupState.durationMinutes);if(!(draftDuration>=60&&draftDuration<=180&&(draftDuration%12===0||draftDuration===90)))practiceSetupState.durationMinutes=120;
+ const draftDuration=Number(practiceSetupState.durationMinutes);if(!(Number.isInteger(draftDuration)&&draftDuration>=60&&draftDuration<=180))practiceSetupState.durationMinutes=120;
  let resolutionToPersist=null;
  if(practiceResolutionSnapshotIsCurrentAndValid(practiceResolution)){
   // Resolution 532: WebKit/PWA structuredClone has proved less reliable here than
@@ -6784,7 +6784,7 @@ function bindPractice(){
      // Resume follows the same invariant as startup: unresolved Resolution state
      // always comes from the failed 120-minute source attempt. Never render a
      // persisted 132-minute setup even briefly.
-     if(Number(practiceSetupState.durationMinutes)!==120)practiceSetupState.durationMinutes=120;
+     if(!Number.isInteger(Number(practiceSetupState.durationMinutes))||Number(practiceSetupState.durationMinutes)<60||Number(practiceSetupState.durationMinutes)>180||Number(practiceSetupState.durationMinutes)===132)practiceSetupState.durationMinutes=120;
      practiceSection='setup';
      if(practiceResolution&&!practiceResolutionSnapshotIsCurrentAndValid(practiceResolution)){
       
@@ -6927,7 +6927,7 @@ function bindPractice(){
   practiceSetupState.selectedNames=attendees.map(player=>player.name);
   practiceSetupState.startTime=startTime;
   practiceSetupState.durationMinutes=durationMinutes;
-  if(!(durationMinutes>=60&&durationMinutes<=180&&(durationMinutes%12===0||durationMinutes===90))){if(resolutionApplyBuild)return;alert('Practice duration must use 12-minute block intervals.');return}
+  if(!(Number.isInteger(durationMinutes)&&durationMinutes>=60&&durationMinutes<=180)){if(resolutionApplyBuild)return;alert('Practice duration must be between 60 and 180 whole minutes.');return}
   roster.forEach((player,index)=>storePracticeAccommodation(index));
   // The transaction begins from the exact canonical setup actually submitted to
   // the scheduler, not from the pre-normalization form representation.
