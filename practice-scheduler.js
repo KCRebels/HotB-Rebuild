@@ -4,11 +4,11 @@
  else root.HotBPracticeScheduler=api;
 })(typeof globalThis!=='undefined'?globalThis:this,function(){
  const DEFAULT_BLOCK_COUNT=10,MAX_BLOCK_COUNT=15,BLOCK_MINUTES=12;
- const validDuration=value=>{const duration=Number(value)||120;return duration>=60&&duration<=180&&duration%BLOCK_MINUTES===0?duration:120};
+ const validDuration=value=>{const duration=Number(value)||120;return duration>=60&&duration<=180&&(duration%BLOCK_MINUTES===0||duration===90)?duration:120};
  const fixedActivities=['Stretch','Tee Work'];
  const pad=value=>String(value).padStart(2,'0');
  function blockTimes(startTime='18:00',durationMinutes=120){
-  const duration=validDuration(durationMinutes),BLOCK_COUNT=duration/BLOCK_MINUTES;
+  const duration=validDuration(durationMinutes),BLOCK_COUNT=Math.ceil(duration/BLOCK_MINUTES);
   const [hour,minute]=String(startTime||'18:00').split(':').map(Number);
   const start=(Number.isFinite(hour)?hour:18)*60+(Number.isFinite(minute)?minute:0);
   const blockMinutes=BLOCK_MINUTES;
@@ -17,10 +17,10 @@
    const displayHour=h%12||12,period=h<12?'a':'p';
    return `${displayHour}:${pad(m)}${period}`;
   };
-  return Array.from({length:BLOCK_COUNT},(_,index)=>({block:index+1,start:label(start+index*blockMinutes),end:label(start+(index+1)*blockMinutes)}));
+  return Array.from({length:BLOCK_COUNT},(_,index)=>({block:index+1,start:label(start+index*blockMinutes),end:label(start+Math.min(duration,(index+1)*blockMinutes))}));
  }
  function buildSchedule(players,startTime='18:00',durationMinutes=120,options={}){
-  const duration=validDuration(durationMinutes),BLOCK_COUNT=duration/BLOCK_MINUTES;
+  const duration=validDuration(durationMinutes),BLOCK_COUNT=Math.ceil(duration/BLOCK_MINUTES);
   const attendees=(players||[]).filter(player=>player&&player.name).map(player=>{
    const from=Math.max(0,Math.min(BLOCK_COUNT,Number(player.availableFromBlock)||0));
    const until=Math.max(from,Math.min(BLOCK_COUNT,Number.isFinite(Number(player.availableUntilBlock))?Number(player.availableUntilBlock):BLOCK_COUNT));
