@@ -84,7 +84,7 @@
   const hitterSessionsNeeded=Math.ceil(activeAttendees.length/3);
   const orderedPitchers=pitchers.slice().sort((a,b)=>a.availableUntilBlock-b.availableUntilBlock||a.availableFromBlock-b.availableFromBlock||a.name.localeCompare(b.name));
   const plannedSessionCount=pitchers.length?Math.max(pitchers.length,hitterSessionsNeeded):0;
-  const frontCapacity=Math.max(0,BLOCK_COUNT-2-plannedSessionCount)*6+1;
+  const frontCapacity=Math.max(0,BLOCK_COUNT-2-plannedSessionCount)*6+2;
   // Full-attendance players who have not completed pre-practice cannot use
   // the first two blocks for Front Toss. Live blocks exclude Front Toss.
   // Prove capacity failures before enumerating pitcher permutations.
@@ -320,7 +320,7 @@
   // still satisfy Machine exactly once for every attendee.
   // Resolution 409: fixed-station assignment is a bounded deterministic pass.
   // Never search/retry the same 13-player state after catcher/live resolution.
-  function assignStationGroups(playersToAssign,slots,eligible,allowOneFrontTossFour=false,acceptSolution=null){
+  function assignStationGroups(playersToAssign,slots,eligible,frontTossFourLimit=0,acceptSolution=null){
    // Resolution 494: solve station grouping as a tiny bounded exact-cover problem
    // instead of greedily filling slots and trying to repair singles afterward.
    // The greedy repair could reject a valid Machine layout when Live/Front Toss had
@@ -355,7 +355,7 @@
    const search=(remaining,usedSlots,fourUsed)=>{
     if(!consumeSearchNode())return null;
     if(!remaining)return [];
-    const key=remaining+'|'+usedSlots+'|'+(fourUsed?1:0);if(memo.has(key))return null;
+    const key=remaining+'|'+usedSlots+'|'+fourUsed;if(memo.has(key))return null;
     // Pick the most constrained remaining player. Slots are independent station
     // opportunities, not chronological steps: a later chosen group may legitimately
     // use an earlier block. Track used slots as a bitmask instead of forcing slot
@@ -368,7 +368,7 @@
     }
     for(const slotIndex of anchorSlots){
      const available=(eligibleMasks[slotIndex]&remaining)>>>0;
-     const sizes=allowOneFrontTossFour&&!fourUsed?[3,2,4]:[3,2];
+     const sizes=fourUsed<frontTossFourLimit?[3,2,4]:[3,2];
      for(const size of sizes){
       if(popcount(available)<size)continue;
       const others=available&~(1<<anchor);
@@ -378,14 +378,14 @@
        // the actual proposed group rather than assuming the empty-group mask is enough.
        const names=players.filter((_,i)=>groupMask&(1<<i)).map(player=>player.name);
        if(!players.every((player,i)=>!(groupMask&(1<<i))||eligible(player,slots[slotIndex],slotIndex,names.filter(name=>name!==player.name))))continue;
-       const tail=search((remaining&~groupMask)>>>0,(usedSlots|(1<<slotIndex))>>>0,fourUsed||size===4);
+       const tail=search((remaining&~groupMask)>>>0,(usedSlots|(1<<slotIndex))>>>0,fourUsed+(size===4?1:0));
        if(tail)return [{slotIndex,names},...tail];
       }
      }
     }
     memo.add(key);return null;
    };
-   let solution=search(fullMask,0,false);
+   let solution=search(fullMask,0,0);
    if(!solution)return null;
    const materialize=value=>{const assignments=Array.from({length:slots.length},()=>[]);value.forEach(({slotIndex,names})=>{assignments[slotIndex]=names});return assignments};
    if(!acceptSolution)return materialize(solution);
@@ -397,7 +397,7 @@
    const searchAccepted=(remaining,usedSlots,fourUsed)=>{
     if(!consumeSearchNode())return null;
     if(remaining===0){const value=current.slice();return acceptSolution(materialize(value))?value:null}
-    const key=remaining+'|'+usedSlots+'|'+(fourUsed?1:0)+'|'+current.map(g=>g.slotIndex+':'+g.names.join(',')).sort().join(';');if(memo.has(key))return null;
+    const key=remaining+'|'+usedSlots+'|'+fourUsed+'|'+current.map(g=>g.slotIndex+':'+g.names.join(',')).sort().join(';');if(memo.has(key))return null;
     let anchor=-1,anchorSlots=null;
     for(let playerIndex=0;playerIndex<count;playerIndex++)if(remaining&(1<<playerIndex)){
      const possible=[];for(let slotIndex=0;slotIndex<slots.length;slotIndex++)if(!(usedSlots&(1<<slotIndex))&&(eligibleMasks[slotIndex]&(1<<playerIndex))&&popcount(eligibleMasks[slotIndex]&remaining)>=2)possible.push(slotIndex);
@@ -405,7 +405,7 @@
      if(anchorSlots===null||possible.length<anchorSlots.length){anchor=playerIndex;anchorSlots=possible}
     }
     for(const slotIndex of anchorSlots){
-     const available=(eligibleMasks[slotIndex]&remaining)>>>0,sizes=allowOneFrontTossFour&&!fourUsed?[3,2,4]:[3,2];
+     const available=(eligibleMasks[slotIndex]&remaining)>>>0,sizes=fourUsed<frontTossFourLimit?[3,2,4]:[3,2];
      for(const size of sizes){
       if(popcount(available)<size)continue;
       const others=available&~(1<<anchor);
@@ -413,7 +413,7 @@
        const groupMask=(rest|(1<<anchor))>>>0,names=players.filter((_,i)=>groupMask&(1<<i)).map(player=>player.name);
        if(!players.every((player,i)=>!(groupMask&(1<<i))||eligible(player,slots[slotIndex],slotIndex,names.filter(name=>name!==player.name))))continue;
        current.push({slotIndex,names});
-       const tail=searchAccepted((remaining&~groupMask)>>>0,(usedSlots|(1<<slotIndex))>>>0,fourUsed||size===4);
+       const tail=searchAccepted((remaining&~groupMask)>>>0,(usedSlots|(1<<slotIndex))>>>0,fourUsed+(size===4?1:0));
        if(tail)return tail;
        current.pop();
       }
@@ -421,7 +421,7 @@
     }
     memo.add(key);return null;
    };
-   const current=[];solution=searchAccepted(fullMask,0,false);return solution?materialize(solution):null;
+   const current=[];solution=searchAccepted(fullMask,0,0);return solution?materialize(solution):null;
   }
   const prePracticePlayers=activeAttendees.filter(player=>player.prePracticeComplete),reserveEarlyFront=prePracticePlayers.length>=2&&prePracticePlayers.length<=12;
   const frontTossCandidates=Array.from({length:BLOCK_COUNT},(_,block)=>block).filter(block=>!liveBlocks.has(block));
@@ -434,12 +434,12 @@
     const machineSlots=Array.from({length:BLOCK_COUNT},(_,block)=>({block}));
     return !!assignStationGroups(activeAttendees,machineSlots,(player,slot)=>isOpen(player,slot.block)&&!occupied[player.name].has(slot.block),false,groups=>groups.every((names,block)=>!names.length||activeAttendees.filter(player=>isOpen(player,block)&&!occupied[player.name].has(block)).length-names.length!==1));
    };
-   let frontGroups=assignStationGroups(activeAttendees,frontSlots,eligibleFront,false,leavesMachineFeasible);
-   if(!frontGroups)frontGroups=assignStationGroups(activeAttendees,frontSlots,eligibleFront,true,leavesMachineFeasible);
-   if(!frontGroups)feasibilityErrors.push('Front toss cannot be scheduled exactly once per player while keeping at least 2 players at every station, even after using the one allowed 4-player Front Toss block.');
+   let frontGroups=assignStationGroups(activeAttendees,frontSlots,eligibleFront,0,leavesMachineFeasible);
+   if(!frontGroups)frontGroups=assignStationGroups(activeAttendees,frontSlots,eligibleFront,1,leavesMachineFeasible);
+   if(!frontGroups)frontGroups=assignStationGroups(activeAttendees,frontSlots,eligibleFront,2,leavesMachineFeasible);
+   if(!frontGroups)feasibilityErrors.push('Front toss cannot be scheduled exactly once per player while keeping at least 2 players at every station, even after using the two allowed 4-player Front Toss groups.');
    else{
-    const fourIndex=frontGroups.findIndex(names=>names.length===4);
-    if(fourIndex>=0){const slot=frontSlots[fourIndex];fallbackWarnings.push(`Block ${slot.block+1} uses 4 players at Front Toss Lane ${slot.lane}. This is the one automatic 4-player Front Toss block allowed for this practice.`)}
+    frontGroups.forEach((names,index)=>{if(names.length===4){const slot=frontSlots[index];fallbackWarnings.push(`Block ${slot.block+1} uses 4 players at Front Toss Lane ${slot.lane}, an approved fallback when needed.`)}});
     frontGroups.forEach((names,index)=>names.forEach(name=>{const {block,lane}=frontSlots[index];schedule[name][block]={activity:`Front Toss Lane ${lane}`};frontTossAssignments.push({player:name,block,lane})}));
    }
   }
@@ -595,7 +595,7 @@
    if(machineCount!==0&&(machineCount<2||machineCount>3))errors.push(`Block ${block+1} Machine must have 2–3 players.`);
    const frontCounts={};entries.filter(entry=>entry?.activity.startsWith('Front Toss Lane')).forEach(entry=>frontCounts[entry.activity]=(frontCounts[entry.activity]||0)+1);
    const frontFours=Object.values(frontCounts).filter(count=>count===4).length;
-   if(Object.values(frontCounts).some(count=>count<2||count>4)||frontFours>1)errors.push(`Block ${block+1} each Front Toss lane must have 2–3 players, with at most one 4-player Front Toss lane allowed in the practice.`);
+   if(Object.values(frontCounts).some(count=>count<2||count>4)||frontFours>2)errors.push(`Block ${block+1} each Front Toss lane must have 2–3 players, with at most two 4-player Front Toss groups allowed in the practice.`);
    if(plan.liveSessions?.some(session=>session.block===block)&&entries.some(entry=>entry?.activity.startsWith('Front Toss')))errors.push(`Block ${block+1} has Front Toss while live pitching is active.`);
    const namedEntries=(plan.players||[]).map(player=>({player,entry:plan.schedule?.[player.name]?.[block]}));
    namedEntries.forEach(({player,entry})=>{
@@ -635,7 +635,7 @@
    scheduleLiveHitters.forEach(name=>{if(!liveForBlock.some(session=>Array.isArray(session.hitters)&&session.hitters.includes(name)))errors.push(`${name} has Hit Live in Block ${block+1} without a matching live-session record.`)});
   }
   const totalFrontFours=Array.from({length:BLOCK_COUNT},(_,block)=>{const counts={};Object.values(plan.schedule||{}).map(items=>items[block]).filter(entry=>entry?.activity?.startsWith('Front Toss Lane')).forEach(entry=>counts[entry.activity]=(counts[entry.activity]||0)+1);return Object.values(counts).filter(count=>count===4).length}).reduce((a,b)=>a+b,0);
-  if(totalFrontFours>1)errors.push('Practice uses more than one 4-player Front Toss block.');
+  if(totalFrontFours>2)errors.push('Practice uses more than two 4-player Front Toss groups.');
   (plan?.liveSessions||[]).forEach(session=>{
    const block=Number(session.block),hitters=Array.isArray(session.hitters)?session.hitters:[],pitcher=plan.players.find(player=>player.name===session.pitcher),catcher=plan.players.find(player=>player.name===session.catcher);
    if(!Number.isInteger(block)||block<0||block>=BLOCK_COUNT){errors.push('Live session has an invalid block assignment.');return}
