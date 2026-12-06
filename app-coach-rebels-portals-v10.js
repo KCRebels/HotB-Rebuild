@@ -3129,7 +3129,7 @@ function portalPracticeClockValues(practice=portalData?.activePractice,now=Date.
  const transition=currentBlock<blockCount&&within>=workMs;
  const remaining=currentBlock===blockCount?totalMs-elapsed:(transition?blockMs:workMs)-within;
  const seconds=Math.max(0,Math.ceil(remaining/1000));
- return {block:transition?'ROTATE':currentBlock+' of '+blockCount,left:Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0'),transition,currentBlock};
+ return {block:transition?'ROTATE':currentBlock+' of '+blockCount,left:Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0'),transition,currentBlock,ended:false};
 }
 function updatePortalPracticeClock(){
  const values=portalPracticeClockValues(portalData?.activePractice),block=$('#portalCurrentBlock'),left=$('#portalTimeLeft');
