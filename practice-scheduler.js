@@ -28,13 +28,14 @@
    if(!base.feasibilityErrors.length&&!validate(base).length)return base;
    if(count){
     const warmModes=Number(durationMinutes)<120&&((players||[]).filter(p=>p.isCatcher&&p.canCatch!==false).length===1)?['normal','coach']:['normal'];
-    for(const warm of warmModes){
-     let index=warm==='normal'?1:0;
-     do{
+    // Interleave warm-up strategies at each live placement; do not exhaust all
+    // normal permutations before trying a legal coach-assisted warm-up.
+    for(let index=0;index<count;index++){
+     for(const warm of warmModes){
+      if(index===0&&warm==='normal')continue;
       const plan=run(index,warm);
       if(!plan.feasibilityErrors.length&&!validate(plan).length)return plan;
-      index++;
-     }while(index<count);
+     }
     }
    }
    return base;
