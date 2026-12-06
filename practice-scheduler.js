@@ -20,7 +20,6 @@
   return Array.from({length:BLOCK_COUNT},(_,index)=>({block:index+1,start:label(start+index*blockMinutes),end:label(start+Math.min(duration,(index+1)*blockMinutes))}));
  }
  function buildSchedule(players,startTime='18:00',durationMinutes=120,options={}){
-  const budget={nodes:0,exhausted:false};
   // Keep the normal catcher-first policy; try coach-assisted warm-ups only if a short practice cannot otherwise fit required work.
   if(Number(durationMinutes)<120&&!options._shortWarmupRetry){
    const base=buildSchedule(players,startTime,durationMinutes,{...options,_shortWarmupRetry:'normal'});
@@ -227,7 +226,6 @@
    const playerOptions=players.map((player,index)=>liveSessions.map((session,sessionIndex)=>sessionOptions[sessionIndex].includes(index)?sessionIndex:-1).filter(sessionIndex=>sessionIndex>=0));
    const assignments=Array.from({length:liveSessions.length},()=>[]),memo=new Set(),fullMask=((1<<players.length)-1)>>>0;
    const firstPass=(remaining)=>{
-    if(++budget.nodes>60000){budget.exhausted=true;return false}
     if(!remaining)return true;
     const loads=assignments.map(group=>group.length),key=remaining+'|'+loads.join(',');
     if(memo.has(key))return false;
@@ -323,7 +321,7 @@
    // to freeze the coach UI.
    const SEARCH_NODE_LIMIT=12000;
    let searchNodes=0,searchCapped=false;
-   const consumeSearchNode=()=>{searchNodes++;budget.nodes++;if(searchNodes>SEARCH_NODE_LIMIT||budget.nodes>60000){searchCapped=true;budget.exhausted=true;return false}return true};
+   const consumeSearchNode=()=>{searchNodes++;if(searchNodes>SEARCH_NODE_LIMIT){searchCapped=true;return false}return true};
    const fullMask=((1<<count)-1)>>>0,memo=new Set();
    const popcount=value=>{let n=value>>>0,c=0;while(n){n&=n-1;c++}return c};
    const combinations=(mask,size)=>{
@@ -342,7 +340,7 @@
     // indices to increase, which incorrectly discarded valid Machine partitions.
     let anchor=-1,anchorSlots=null;
     for(let playerIndex=0;playerIndex<count;playerIndex++)if(remaining&(1<<playerIndex)){
-     const possible=[];for(let slotIndex=0;slotIndex<slots.length;slotIndex++)if(!(usedSlots&(1<<slotIndex))&&(eligibleMasks[slotIndex]&(1<<playerIndex)))possible.push(slotIndex);
+     const possible=[];for(let slotIndex=0;slotIndex<slots.length;slotIndex++)if(!(usedSlots&(1<<slotIndex))&&(eligibleMasks[slotIndex]&(1<<playerIndex))&&popcount(eligibleMasks[slotIndex]&remaining)>=2)possible.push(slotIndex);
      if(!possible.length){memo.add(key);return null}
      if(anchorSlots===null||possible.length<anchorSlots.length){anchor=playerIndex;anchorSlots=possible}
     }
@@ -369,6 +367,7 @@
    if(!solution)return null;
    const materialize=value=>{const assignments=Array.from({length:slots.length},()=>[]);value.forEach(({slotIndex,names})=>{assignments[slotIndex]=names});return assignments};
    if(!acceptSolution)return materialize(solution);
+   if(acceptSolution(materialize(solution)))return materialize(solution);
    // A continuation-aware caller may reject an otherwise valid exact cover because
    // it consumes scarce blocks needed by the next mandatory station. Enumerate the
    // same bounded exact-cover tree while pruning rejected complete leaves.
@@ -376,10 +375,10 @@
    const searchAccepted=(remaining,usedSlots,fourUsed)=>{
     if(!consumeSearchNode())return null;
     if(remaining===0){const value=current.slice();return acceptSolution(materialize(value))?value:null}
-    const key=remaining+'|'+usedSlots+'|'+(fourUsed?1:0);if(memo.has(key))return null;
+    const key=remaining+'|'+usedSlots+'|'+(fourUsed?1:0)+'|'+current.map(g=>g.slotIndex+':'+g.names.join(',')).sort().join(';');if(memo.has(key))return null;
     let anchor=-1,anchorSlots=null;
     for(let playerIndex=0;playerIndex<count;playerIndex++)if(remaining&(1<<playerIndex)){
-     const possible=[];for(let slotIndex=0;slotIndex<slots.length;slotIndex++)if(!(usedSlots&(1<<slotIndex))&&(eligibleMasks[slotIndex]&(1<<playerIndex)))possible.push(slotIndex);
+     const possible=[];for(let slotIndex=0;slotIndex<slots.length;slotIndex++)if(!(usedSlots&(1<<slotIndex))&&(eligibleMasks[slotIndex]&(1<<playerIndex))&&popcount(eligibleMasks[slotIndex]&remaining)>=2)possible.push(slotIndex);
      if(!possible.length){memo.add(key);return null}
      if(anchorSlots===null||possible.length<anchorSlots.length){anchor=playerIndex;anchorSlots=possible}
     }
@@ -487,7 +486,6 @@
     else feasibilityErrors.push(`${player.name} cannot receive mandatory drill work with this attendance and live-pitching combination.`);
    }
   });
-  if(budget.exhausted&&feasibilityErrors.length)feasibilityErrors.unshift('Practice search limit reached; HotB could not verify a legal rotation. This does not prove the practice is impossible.');
   const blocks=times.map((time,index)=>{
    const assignments={};
    attendees.forEach(player=>{
