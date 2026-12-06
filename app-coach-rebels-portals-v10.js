@@ -3815,12 +3815,15 @@ async function activatePlayerPlans(){
     const raw=clock.startedAt,started=typeof raw==='string'?Date.parse(raw):typeof raw==='number'?raw:typeof raw?.toMillis==='function'?raw.toMillis():NaN;
     return clock.status==='running'&&Number.isFinite(started)&&Date.now()-started>86400000;
    };
-   if(!conflicting.every(({snapshot})=>terminal(snapshot.data()?.activePractice)))throw new Error('portal-activation-live-practice-conflict: '+conflicting.map(({target,snapshot})=>{const a=snapshot.data()?.activePractice,c=a?.clock||{};return (target.name||target.type)+' ['+(c.status||'unknown')+', started '+(typeof c.startedAt==='string'?c.startedAt:'unavailable')+']'}).join('; '));
+   // The authenticated coach can explicitly replace an old publication even
+   // when its remote clock was never ended. Keep the new local plan intact.
+   const replaceConfirmed=!conflicting.every(({snapshot})=>terminal(snapshot.data()?.activePractice));
+   if(replaceConfirmed&&!confirm('An earlier practice is still published. End that earlier practice on its player and coach portals and activate this new practice instead? Your saved practice history and player links will not be deleted.')){practicePortalActionBusy=false;if(button){button.disabled=false;button.textContent='Activate Player Plans'}return;}
    const knownIds=[...new Set([...activationTargets.map(t=>t.id),...db.roster.map(p=>p.portalId),db.coachPortal?.portalId,db.jenkinsCoachPortal?.portalId,...(db.activePortalPractice?.guestPlayerPortalIds||[]),...(db.activePortalPractice?.guestCoachPortalIds||[])].filter(Boolean))];
    await cloudStore.runTransaction(async tx=>{
     const docs=await Promise.all(knownIds.map(async id=>({id,snapshot:await tx.get(portalDoc(id))})));
     const stale=docs.filter(({snapshot})=>snapshot.exists&&conflictIds.includes(snapshot.data()?.activePractice?.id));
-    if(stale.some(({snapshot})=>!terminal(snapshot.data()?.activePractice)))throw new Error('portal-activation-live-practice-conflict');
+    if(!replaceConfirmed&&stale.some(({snapshot})=>!terminal(snapshot.data()?.activePractice)))throw new Error('portal-activation-live-practice-conflict');
     if(stale.some(({snapshot})=>{const a=snapshot.data()?.activePractice;return a?.id===db.activePortalPractice?.id&&practiceClock.running}))throw new Error('portal-activation-live-practice-conflict');
     for(const {id,snapshot} of stale){
      const remote=snapshot.data(),target=activationTargets.find(t=>t.id===id),player=db.roster.find(p=>p.portalId===id);
