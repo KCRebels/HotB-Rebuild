@@ -15,3 +15,4 @@ jobs:
           node-version: '20'
       - run: node --check app-coach-rebels-portals-v10.js
       - run: node practice-regional-regression.test.js
+      - run: node practice-exhaustive-attendance.test.js
