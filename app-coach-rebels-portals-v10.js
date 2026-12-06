@@ -3801,25 +3801,24 @@ async function activatePlayerPlans(){
   const sameIdActive=activationDocs.filter(({snapshot})=>snapshot.exists&&snapshot.data()?.activePractice?.id===practicePlan.portalDraftId);
   const conflicting=activationDocs.filter(({snapshot})=>{const remote=snapshot.exists?snapshot.data():null;return !!(remote?.activePractice?.id&&remote.activePractice.id!==practicePlan.portalDraftId)});
   for(const {target,snapshot} of activationDocs){const remote=snapshot.exists?snapshot.data():null;if(!remote||remote.portalType!==target.type)throw new Error('portal-activation-target-missing');if(['player','jenkinsPlayer','guestPlayer'].includes(target.type)&&remote.playerName!==target.name)throw new Error('portal-activation-player-mismatch');if(['coach','guestCoach'].includes(target.type)&&target.name&&remote.coachName!==target.name)throw new Error('portal-activation-coach-mismatch')}
-  // A previous failed/test activation can leave an old NOT-STARTED practice on
-  // portal documents even though the coach device has no active-practice pointer.
-  // That stale publication must not permanently block the next real practice.
-  // Clear it only when every conflicting portal agrees on the same old practice
-  // ID and its clock never started; anything running/finished/mixed remains a
-  // hard conflict and is never overwritten.
+  // Reconcile finished or abandoned publications without overwriting a live clock.
   if(conflicting.length){
    const conflictIds=[...new Set(conflicting.map(({snapshot})=>snapshot.data()?.activePractice?.id).filter(Boolean))];
-   const safeStale=conflictIds.length===1&&conflicting.every(({snapshot})=>{const active=snapshot.data()?.activePractice,clock=active?.clock||{};return active&&(!clock.status||clock.status==='not-started')&&!clock.startedAt&&!clock.endedAt});
-   if(!safeStale)throw new Error('portal-activation-live-practice-conflict');
-   const staleId=conflictIds[0],staleBatch=cloudStore.batch();
-   for(const {target,snapshot} of activationDocs){
-    const remote=snapshot.exists?snapshot.data():null;
-    if(remote?.activePractice?.id!==staleId)continue;
-    const data=target.type==='jenkinsPlayer'?jenkinsPortalCleanupPayload(db.roster.find(item=>item.portalId===target.id),{name:target.name,portalId:target.id,isTeamJenkins:true}):['guestPlayer','guestCoach'].includes(target.type)?{activePractice:null,expired:true,accessStatus:'ended',endedAt:firebase.firestore.FieldValue.serverTimestamp(),updatedAt:firebase.firestore.FieldValue.serverTimestamp()}:{activePractice:null,updatedAt:firebase.firestore.FieldValue.serverTimestamp()};
-    staleBatch.update(portalDoc(target.id),data);
-   }
-   await staleBatch.commit();
-   const staleVerify=await Promise.all(conflicting.map(async ({target})=>{const snap=await portalDoc(target.id).get();return !snap.exists||snap.data()?.activePractice?.id!==staleId}));
+   const terminal=active=>{const clock=active?.clock||{};return !!active&&((clock.status==='finished'&&!!clock.endedAt)||((!clock.status||clock.status==='not-started')&&!clock.startedAt&&!clock.endedAt))};
+   if(!conflicting.every(({snapshot})=>terminal(snapshot.data()?.activePractice)))throw new Error('portal-activation-live-practice-conflict');
+   const knownIds=[...new Set([...activationTargets.map(t=>t.id),...db.roster.map(p=>p.portalId),db.coachPortal?.portalId,db.jenkinsCoachPortal?.portalId,...(db.activePortalPractice?.guestPlayerPortalIds||[]),...(db.activePortalPractice?.guestCoachPortalIds||[])].filter(Boolean))];
+   await cloudStore.runTransaction(async tx=>{
+    const docs=await Promise.all(knownIds.map(async id=>({id,snapshot:await tx.get(portalDoc(id))})));
+    const stale=docs.filter(({snapshot})=>snapshot.exists&&conflictIds.includes(snapshot.data()?.activePractice?.id));
+    if(stale.some(({snapshot})=>!terminal(snapshot.data()?.activePractice)))throw new Error('portal-activation-live-practice-conflict');
+    if(stale.some(({snapshot})=>{const a=snapshot.data()?.activePractice;return a?.id===db.activePortalPractice?.id&&practiceClock.running}))throw new Error('portal-activation-live-practice-conflict');
+    for(const {id,snapshot} of stale){
+     const remote=snapshot.data(),target=activationTargets.find(t=>t.id===id),player=db.roster.find(p=>p.portalId===id);
+     const data=remote.portalType==='jenkinsPlayer'&&player?jenkinsPortalCleanupPayload(player,{name:player.name,portalId:id,isTeamJenkins:true}):['guestPlayer','guestCoach'].includes(remote.portalType)&&id!==db.jenkinsCoachPortal?.portalId&&!target?{activePractice:null,expired:true,accessStatus:'ended',endedAt:firebase.firestore.FieldValue.serverTimestamp(),updatedAt:firebase.firestore.FieldValue.serverTimestamp()}:{activePractice:null,updatedAt:firebase.firestore.FieldValue.serverTimestamp()};
+     tx.update(portalDoc(id),data);
+    }
+   });
+   const staleVerify=await Promise.all(conflicting.map(async ({target})=>{const snap=await portalDoc(target.id).get();return snap.exists&&!snap.data()?.activePractice?.id}));
    if(staleVerify.some(ok=>!ok))throw new Error('portal-activation-stale-cleanup-failed');
   }
   // A matching practice ID already in Firebase is not permission to overwrite it.
