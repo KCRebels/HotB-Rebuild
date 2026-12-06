@@ -70,15 +70,16 @@
  const patchScheduler=()=>{
   const scheduler=window.HotBPracticeScheduler;
   if(!scheduler||scheduler.__hotbExactDuration646)return;
-  const originalBuild=scheduler.buildSchedule.bind(scheduler),originalValidate=scheduler.validate?.bind(scheduler);
+  const originalBuild=scheduler.buildSchedule.bind(scheduler),originalValidate=scheduler.validate?.bind(scheduler),originalTimes=scheduler.blockTimes.bind(scheduler);
   scheduler.blockTimes=(startTime='18:00',durationMinutes=120)=>{
    const duration=Number(durationMinutes)||120;
+   if(duration===90)return originalTimes(startTime,duration);
    if(duration===132){const startMin=toMinutes(startTime)||1080;return Array.from({length:11},(_,i)=>({block:i+1,start:timeLabelFromMinutes(startMin+i*12),end:timeLabelFromMinutes(startMin+(i+1)*12)}))}
    return exactTimes(startTime,DURATIONS.includes(duration)?duration:120);
   };
   scheduler.buildSchedule=(players,startTime='18:00',durationMinutes=120,options={})=>{
    const duration=Number(durationMinutes)||120;
-   if(duration===132)return originalBuild(players,startTime,duration,options);
+   if(duration===90||duration===132)return originalBuild(players,startTime,duration,options);
    const exact=DURATIONS.includes(duration)?duration:120,normalized=(players||[]).map(player=>exactAvailability(player,startTime,exact));
    const plan=originalBuild(normalized,startTime,exact,options);
    if(!plan)return plan;
