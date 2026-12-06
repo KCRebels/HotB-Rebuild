@@ -20,6 +20,16 @@
   return Array.from({length:BLOCK_COUNT},(_,index)=>({block:index+1,start:label(start+index*blockMinutes),end:label(start+Math.min(duration,(index+1)*blockMinutes))}));
  }
  function buildSchedule(players,startTime='18:00',durationMinutes=120,options={}){
+  // Keep the normal catcher-first policy; try coach-assisted warm-ups only if a short practice cannot otherwise fit required work.
+  if(Number(durationMinutes)===90&&!options._shortWarmupRetry){
+   const base=buildSchedule(players,startTime,durationMinutes,{...options,_shortWarmupRetry:'normal'});
+   if(!base.feasibilityErrors.length&&!validate(base).length)return base;
+   if((players||[]).filter(p=>p.isCatcher&&p.canCatch!==false).length===1){
+    const alternate=buildSchedule(players,startTime,durationMinutes,{...options,_shortWarmupRetry:'coach'});
+    if(!alternate.feasibilityErrors.length&&!validate(alternate).length)return alternate;
+   }
+   return base;
+  }
   const duration=validDuration(durationMinutes),BLOCK_COUNT=Math.ceil(duration/BLOCK_MINUTES);
   const attendees=(players||[]).filter(player=>player&&player.name).map(player=>{
    const from=Math.max(0,Math.min(BLOCK_COUNT,Number(player.availableFromBlock)||0));
@@ -182,7 +192,7 @@
     if(chosenOptions===null||possible.length<chosenOptions.length){chosenIndex=index;chosenOptions=possible}
    }
    const item=remaining[chosenIndex],next=remaining.slice(0,chosenIndex).concat(remaining.slice(chosenIndex+1));
-   chosenOptions.sort((a,b)=>(a.catcher?0:1)-(b.catcher?0:1)||b.block-a.block||(a.partner||'').localeCompare(b.partner||''));
+   chosenOptions.sort((a,b)=>(options._shortWarmupRetry==='coach'?(a.catcher?1:0)-(b.catcher?1:0):(a.catcher?0:1)-(b.catcher?0:1))||b.block-a.block||(a.partner||'').localeCompare(b.partner||''));
    const stateKey=remaining.map(entry=>entry.pitcher.name).sort().join('|')+'#'+[...coachWarmupBlocks].sort().join(',')+'#'+[...warmupCatcherLoads.entries()].map(([name,count])=>name+':'+count).sort().join(',');
    if(warmMemo.has(stateKey))return false;
    for(const option of chosenOptions){
