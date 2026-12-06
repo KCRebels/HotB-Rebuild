@@ -3061,15 +3061,15 @@ function practiceAttendanceRoster(){return [...db.roster,...practiceGuestPlayers
 function guestRolePosition(role){return role==='Pitcher'?'P':role==='Catcher'?'C':'UT'}
 function practicePlayerByName(name){return practiceAttendanceRoster().find(player=>player.name===name)}
 function practiceAvailability(startTime,durationMinutes,arrival,departure){
- const start=practiceTimeMinutes(startTime),duration=Number(durationMinutes)||120,blockMinutes=12,blockCount=duration>=60&&duration<=180&&duration%blockMinutes===0?duration/blockMinutes:10;
+ const start=practiceTimeMinutes(startTime),duration=Number(durationMinutes)||120,blockMinutes=12,blockCount=duration>=60&&duration<=180&&(duration%blockMinutes===0||duration===90)?Math.ceil(duration/blockMinutes):10;
  const arrive=practiceTimeMinutes(arrival||startTime),leave=practiceTimeMinutes(departure||practiceEndValue(startTime,durationMinutes));
  if(start===null||!blockCount||arrive===null||leave===null)return {availableFromBlock:-1,availableUntilBlock:-1};
- const end=start+blockCount*blockMinutes;
+ const end=start+duration;
  let adjustedArrive=arrive,adjustedLeave=leave;
  const crossesMidnight=end>1440,midnightEnd=crossesMidnight?end-1440:0;
  if(adjustedArrive<start)adjustedArrive=crossesMidnight&&adjustedArrive<=midnightEnd?adjustedArrive+1440:start;
  if(adjustedLeave<start)adjustedLeave=crossesMidnight&&adjustedLeave<=midnightEnd?adjustedLeave+1440:adjustedLeave;
- const availableFromBlock=Math.max(0,Math.min(blockCount,Math.ceil((adjustedArrive-start)/blockMinutes-1e-9))),availableUntilBlock=Math.max(0,Math.min(blockCount,Math.floor((Math.min(adjustedLeave,end)-start)/blockMinutes+1e-9)));
+ const availableFromBlock=Math.max(0,Math.min(blockCount,Math.ceil((adjustedArrive-start)/blockMinutes-1e-9))),availableUntilBlock=Math.max(0,Math.min(blockCount,(adjustedLeave>=end?blockCount:Math.floor((Math.min(adjustedLeave,end)-start)/blockMinutes+1e-9))));
  return {availableFromBlock,availableUntilBlock:Math.max(availableFromBlock,availableUntilBlock)};
 }
 function practicePlayerModel(player,accommodation=null,startTime='18:00',durationMinutes=120){
@@ -3122,7 +3122,7 @@ function portalPracticeClockValues(practice=portalData?.activePractice,now=Date.
  else if(raw&&Number.isFinite(Number(raw.seconds)))startMs=Number(raw.seconds)*1000+Math.floor(Number(raw.nanoseconds||0)/1000000);
  if(!Number.isFinite(startMs))return {block:'Syncing',left:'—',transition:false,currentBlock:0,ended:false};
  const blockMs=(Number(practice.blockMinutes)||12)*60000,blockCount=Number(practice.blockCount)||Number(practice.schedule?.length)||10;
- const rotateMs=60000,workMs=Math.max(0,blockMs-rotateMs),totalMs=blockMs*blockCount-rotateMs;
+ const rotateMs=60000,workMs=Math.max(0,blockMs-rotateMs),totalMs=Number(practice.durationMinutes)===90?90*60000:blockMs*blockCount-rotateMs;
  const elapsed=Math.max(0,Number(now)-startMs+Math.max(0,Number(clock.elapsedOffsetMs)||0));
  if(elapsed>=totalMs)return {block:'DONE!',left:'0:00',transition:false,currentBlock:blockCount,ended:true};
  const currentBlock=Math.min(blockCount,Math.floor(elapsed/blockMs)+1),within=elapsed%blockMs;
@@ -3315,7 +3315,7 @@ function practiceAttendanceRow(player,index,selected,startTime,duration,endTime)
 }
 function practiceSetup(){
  if(!practiceSetupOpenSnapshot){try{practiceSetupOpenSnapshot={setupState:JSON.parse(JSON.stringify(practiceSetupState)),resolution:practiceResolution?JSON.parse(JSON.stringify(practiceResolution)):null,activePracticeSession:db.activePracticeSession?JSON.parse(JSON.stringify(db.activePracticeSession)):null}}catch(error){console.error('HotB could not capture Build Practice open state.',error)}}
- const roster=practiceAttendanceRoster(),savedNames=Array.isArray(practiceSetupState.selectedNames)?practiceSetupState.selectedNames:null,selected=new Set(savedNames===null?roster.filter(player=>!['Brynna Peter','Claire Jack'].includes(player.name)&&!player.isPracticeGuest).map(player=>player.name):savedNames),duration=practiceSetupState.durationMinutes||120,durationOptions=[60,72,84,96,108,120,132,144,156,168,180],startTime=practiceSetupState.startTime||'17:30',endTime=practiceEndValue(startTime,duration),guests=practiceGuestPlayers(),guestCoaches=practiceGuestCoaches();
+ const roster=practiceAttendanceRoster(),savedNames=Array.isArray(practiceSetupState.selectedNames)?practiceSetupState.selectedNames:null,selected=new Set(savedNames===null?roster.filter(player=>!['Brynna Peter','Claire Jack'].includes(player.name)&&!player.isPracticeGuest).map(player=>player.name):savedNames),duration=practiceSetupState.durationMinutes||120,durationOptions=[60,72,84,90,96,108,120,132,144,156,168,180],startTime=practiceSetupState.startTime||'17:30',endTime=practiceEndValue(startTime,duration),guests=practiceGuestPlayers(),guestCoaches=practiceGuestCoaches();
  return `${practiceSectionHeader('Build Practice')}
  <div class="panel practice-setup no-print"><div class="practice-intro"><h2>Who Is At Practice?</h2><p>Select everyone attending. HotB will build the practice with no downtime.</p></div>
  <div class="practice-attendance-tools"><button class="btn" id="practiceSelectAll">All</button><button class="btn" id="practiceSelectNone">None</button><label>Start Time<div class="practice-field-shell practice-time-shell"><input class="input" id="practiceStartTime" type="time" value="${esc(startTime)}" aria-label="Practice start time"><span id="practiceStartTimeDisplay">${esc(window.HotBPracticeScheduler.blockTimes(startTime,duration)[0].start)}</span></div></label><label>Duration<div class="practice-field-shell"><select class="input" id="practiceDuration">${durationOptions.map(minutes=>`<option value="${minutes}" ${minutes===duration?'selected':''}>${minutes} Minutes</option>`).join('')}</select></div></label>></div>
@@ -6140,7 +6140,7 @@ function persistPracticeDraft(){
  }
  // Setup drafts never persist the temporary 132-minute apply state. A verified
  // Resolution snapshot itself is also defined as the failed 120-minute source.
- const draftDuration=Number(practiceSetupState.durationMinutes);if(!(draftDuration>=60&&draftDuration<=180&&draftDuration%12===0))practiceSetupState.durationMinutes=120;
+ const draftDuration=Number(practiceSetupState.durationMinutes);if(!(draftDuration>=60&&draftDuration<=180&&(draftDuration%12===0||draftDuration===90)))practiceSetupState.durationMinutes=120;
  let resolutionToPersist=null;
  if(practiceResolutionSnapshotIsCurrentAndValid(practiceResolution)){
   // Resolution 532: WebKit/PWA structuredClone has proved less reliable here than
@@ -6915,7 +6915,7 @@ function bindPractice(){
   practiceSetupState.selectedNames=attendees.map(player=>player.name);
   practiceSetupState.startTime=startTime;
   practiceSetupState.durationMinutes=durationMinutes;
-  if(!(durationMinutes>=60&&durationMinutes<=180&&durationMinutes%12===0)){if(resolutionApplyBuild)return;alert('Practice duration must use 12-minute block intervals.');return}
+  if(!(durationMinutes>=60&&durationMinutes<=180&&(durationMinutes%12===0||durationMinutes===90))){if(resolutionApplyBuild)return;alert('Practice duration must use 12-minute block intervals.');return}
   roster.forEach((player,index)=>storePracticeAccommodation(index));
   // The transaction begins from the exact canonical setup actually submitted to
   // the scheduler, not from the pre-normalization form representation.
