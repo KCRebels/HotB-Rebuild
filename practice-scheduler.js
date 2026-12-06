@@ -21,12 +21,21 @@
  }
  function buildSchedule(players,startTime='18:00',durationMinutes=120,options={}){
   // Keep the normal catcher-first policy; try coach-assisted warm-ups only if a short practice cannot otherwise fit required work.
-  if(Number(durationMinutes)<120&&!options._shortWarmupRetry){
-   const base=buildSchedule(players,startTime,durationMinutes,{...options,_shortWarmupRetry:'normal'});
+  if(!options._shortWarmupRetry){
+   let count=0;
+   const run=(index,warm)=>buildSchedule(players,startTime,durationMinutes,{...options,_shortWarmupRetry:warm,_placementIndex:index,_collectPlacementCount:n=>{count=n}});
+   const base=run(0,'normal');
    if(!base.feasibilityErrors.length&&!validate(base).length)return base;
-   if((players||[]).filter(p=>p.isCatcher&&p.canCatch!==false).length===1){
-    const alternate=buildSchedule(players,startTime,durationMinutes,{...options,_shortWarmupRetry:'coach'});
-    if(!alternate.feasibilityErrors.length&&!validate(alternate).length)return alternate;
+   if(count){
+    const warmModes=Number(durationMinutes)<120&&((players||[]).filter(p=>p.isCatcher&&p.canCatch!==false).length===1)?['normal','coach']:['normal'];
+    for(const warm of warmModes){
+     let index=warm==='normal'?1:0;
+     do{
+      const plan=run(index,warm);
+      if(!plan.feasibilityErrors.length&&!validate(plan).length)return plan;
+      index++;
+     }while(index<count);
+    }
    }
    return base;
   }
@@ -104,19 +113,24 @@
    };
    const startsFor=group=>liveBlocks.filter(block=>group.every((pitcher,offset)=>liveBlocks.includes(block+offset)&&pitcherCanUseLiveBlock(pitcher,block+offset)));
    const ordered=groups.slice().sort((x,y)=>startsFor(x).length-startsFor(y).length||y.length-x.length);
-   for(const group of ordered){
+   let seen=0,selected=null;
+   const target=options._placementIndex||0;
+   const visit=index=>{
+    if(selected)return;
+    if(index===ordered.length){if(seen++===target)selected=placed.slice();return}
+    const group=ordered[index];
     const candidateStarts=startsFor(group).filter(block=>group.every((_,offset)=>!used.has(block+offset)));
-    // Resolution 498: an early-departing pitcher must not automatically take the
-    // earliest Live block. Doing so can force her mandatory warm-up into Block 3,
-    // consuming her only possible Front Toss block. Prefer the latest legal Live
-    // start for departure-limited groups; full-practice groups retain the stable
-    // earliest-first behavior.
     if(group.some(pitcher=>pitcher&&pitcher.availableUntilBlock<BLOCK_COUNT))candidateStarts.sort((a,b)=>b-a);
-    const start=candidateStarts[0];
-    if(start===undefined)return null;
-    group.forEach((pitcher,offset)=>{used.add(start+offset);placed.push({pitcher,liveBlock:start+offset})});
-   }
-   return placed;
+    for(const start of candidateStarts){
+     group.forEach((pitcher,offset)=>{used.add(start+offset);placed.push({pitcher,liveBlock:start+offset})});
+     visit(index+1);
+     group.forEach((_,offset)=>used.delete(start+offset));placed.splice(placed.length-group.length,group.length);
+    }
+   };
+   visit(0);
+   if(options._collectPlacementCount)options._collectPlacementCount(selected?target+2:seen);
+   return selected;
+
   }
   let plannedSessions=feasibilityErrors.length?[]:placePitcherGroups(pitcherGroups);
   if(!plannedSessions&&pitcherGroups.length){feasibilityErrors.push('The available pitchers cannot be placed into the live blocks while honoring arrival times, departure times, and consecutive blocks for any pitcher who throws twice.');plannedSessions=[]}
