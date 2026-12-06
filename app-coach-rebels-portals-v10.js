@@ -3582,7 +3582,7 @@ async function recoverOrphanedActivePractice(){
   }
   if(!Array.isArray(remote.players)||!remote.players.length||!Number.isFinite(Number(remote.blockMinutes))||Number(remote.blockMinutes)<=0)throw new Error('practice-payload-incomplete');
   const publishedNames=remote.players.map(player=>String(player.name||'').trim()).filter(Boolean),publishedIds=new Set(publishedNames.map(name=>name.toLowerCase()));if(!publishedIds.size||publishedIds.size!==publishedNames.length)throw new Error('practice-player-conflict');
-  const blockCount=remote.players[0]?.schedule?.length;if(![10,11].includes(blockCount))throw new Error('practice-schedule-incomplete');
+  const blockCount=remote.players[0]?.schedule?.length;if(!Number.isInteger(blockCount)||blockCount<5||blockCount>15)throw new Error('practice-schedule-incomplete');
   for(const player of remote.players){if(!Array.isArray(player.schedule)||player.schedule.length!==blockCount)throw new Error('practice-schedule-incomplete');for(let index=0;index<blockCount;index++){const entry=player.schedule[index];if(Number(entry?.block)!==index+1||!String(entry?.time||'').trim()||!String(entry?.assignment||'').trim())throw new Error('practice-schedule-incomplete')}}
   const canonicalTimes=remote.players[0].schedule.map(entry=>String(entry.time||'').trim()),normalizePublishedTime=value=>String(value||'').trim().replace(/\s+/g,'').toLowerCase().replace(/am$/,'a').replace(/pm$/,'p').replace(/-/g,'–');
   for(const player of remote.players)for(let index=0;index<blockCount;index++)if(normalizePublishedTime(player.schedule[index]?.time)!==normalizePublishedTime(canonicalTimes[index]))throw new Error('practice-time-conflict');
@@ -3598,9 +3598,9 @@ async function recoverOrphanedActivePractice(){
     recoveredCoachSchedule=structuredClone(remote.schedule);
    }
   }
-  const blockMinutes=Number(remote.blockMinutes)||12,durationMinutes=blockMinutes*blockCount;
+  const blockMinutes=Number(remote.blockMinutes)||12,durationMinutes=Number(remote.durationMinutes)||blockMinutes*blockCount;if(durationMinutes<60||durationMinutes>180||Math.ceil(durationMinutes/blockMinutes)!==blockCount)throw new Error('practice-duration-conflict');
   const publishedRangeMinutes=value=>{const parts=String(value||'').split(/[–-]/).map(part=>part.trim());if(parts.length!==2)return null;const parse=value=>{const raw=String(value).trim(),m24=raw.match(/^(\d{1,2}):(\d{2})$/);if(m24)return Number(m24[1])*60+Number(m24[2]);const m12=raw.match(/^(\d{1,2}):(\d{2})\s*([ap])(?:m)?$/i);if(!m12)return null;let hour=Number(m12[1])%12;if(m12[3].toLowerCase()==='p')hour+=12;return hour*60+Number(m12[2])};const start=parse(parts[0]),end=parse(parts[1]);if(start===null||end===null)return null;return (end-start+1440)%1440};
-  for(const value of canonicalTimes)if(publishedRangeMinutes(value)!==blockMinutes)throw new Error('practice-duration-conflict');
+  for(const [index,value] of canonicalTimes.entries())if(publishedRangeMinutes(value)!==Math.min(blockMinutes,durationMinutes-index*blockMinutes))throw new Error('practice-duration-conflict');
   const firstTime=String(remote.players?.[0]?.schedule?.[0]?.time||'').split('–')[0].trim();
   const startLabel=firstTime||remote.startLabel||'6:00p';
   const parseLabel=value=>{const raw=String(value).trim(),twentyFour=raw.match(/^(\d{1,2}):(\d{2})$/);if(twentyFour&&Number(twentyFour[1])<24)return `${String(Number(twentyFour[1])).padStart(2,'0')}:${twentyFour[2]}`;const match=raw.match(/^(\d{1,2}):(\d{2})\s*([ap])(?:m)?$/i);if(!match)return '18:00';let hour=Number(match[1])%12;if(match[3].toLowerCase()==='p')hour+=12;return `${String(hour).padStart(2,'0')}:${match[2]}`};
