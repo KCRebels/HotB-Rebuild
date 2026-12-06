@@ -409,7 +409,7 @@
     const occupied=Object.fromEntries(activeAttendees.map(player=>[player.name,new Set()]));
     frontGroups.forEach((names,index)=>names.forEach(name=>occupied[name].add(frontSlots[index].block)));
     const machineSlots=Array.from({length:BLOCK_COUNT},(_,block)=>({block}));
-    return !!assignStationGroups(activeAttendees,machineSlots,(player,slot)=>isOpen(player,slot.block)&&!occupied[player.name].has(slot.block),false);
+    return !!assignStationGroups(activeAttendees,machineSlots,(player,slot)=>isOpen(player,slot.block)&&!occupied[player.name].has(slot.block),false,groups=>groups.every((names,block)=>!names.length||activeAttendees.filter(player=>isOpen(player,block)&&!occupied[player.name].has(block)).length-names.length!==1));
    };
    let frontGroups=assignStationGroups(activeAttendees,frontSlots,eligibleFront,false,leavesMachineFeasible);
    if(!frontGroups)frontGroups=assignStationGroups(activeAttendees,frontSlots,eligibleFront,true,leavesMachineFeasible);
@@ -423,7 +423,7 @@
   const frontTossBlocks=[...new Set(frontTossAssignments.map(item=>item.block))].sort((a,b)=>a-b);
   if(!feasibilityErrors.length){
    const machineSlots=Array.from({length:BLOCK_COUNT},(_,block)=>({block}));
-   const machineGroups=assignStationGroups(activeAttendees,machineSlots,(player,slot)=>isOpen(player,slot.block),false);
+   const machineGroups=assignStationGroups(activeAttendees,machineSlots,(player,slot)=>isOpen(player,slot.block),false,groups=>groups.every((names,block)=>!names.length||activeAttendees.filter(player=>isOpen(player,block)).length-names.length!==1));
    if(!machineGroups)feasibilityErrors.push('Machine cannot be scheduled exactly once per player in groups of 2–3 with the selected attendance and availability.');
    else machineGroups.forEach((names,index)=>names.forEach(name=>{schedule[name][machineSlots[index].block]={activity:'Machine'}}));
   }
@@ -434,7 +434,8 @@
    const drillPlayers=attendees.filter(player=>schedule[player.name][block].activity==='Drill');
    if(drillPlayers.length===1&&activeAttendees.length>1){
     const activities=attendees.map(player=>schedule[player.name][block].activity);
-    const support=activities.includes('Machine')?'Machine Feed':activities.some(activity=>activity.startsWith('Front Toss'))?'Front Toss Support':liveSessions.some(session=>session.block===block)?'Live Pitching Support':'Equipment / Ball Reset';
+    if(activities.includes('Machine')){feasibilityErrors.push('A player would be left without a valid station in Block '+(block+1)+'. Machine Feed is not an allowed assignment.');continue}
+    const support=activities.some(activity=>activity.startsWith('Front Toss'))?'Front Toss Support':liveSessions.some(session=>session.block===block)?'Live Pitching Support':'Equipment / Ball Reset';
     schedule[drillPlayers[0].name][block]={activity:support};
    }
   }
@@ -575,7 +576,7 @@
    if(plan.liveSessions?.some(session=>session.block===block)&&entries.some(entry=>entry?.activity.startsWith('Front Toss')))errors.push(`Block ${block+1} has Front Toss while live pitching is active.`);
    const namedEntries=(plan.players||[]).map(player=>({player,entry:plan.schedule?.[player.name]?.[block]}));
    namedEntries.forEach(({player,entry})=>{
-    if(entry?.activity==='Machine Feed'&&!namedEntries.some(item=>item.entry?.activity==='Machine'))errors.push(`${player.name} has Machine Feed in Block ${block+1} without an active Machine station.`);
+    if(entry?.activity==='Machine Feed')errors.push(`${player.name} has an invalid Machine Feed assignment in Block ${block+1}.`);
     if(entry?.activity==='Front Toss Support'&&!namedEntries.some(item=>item.entry?.activity?.startsWith('Front Toss Lane')))errors.push(`${player.name} has Front Toss Support in Block ${block+1} without an active Front Toss station.`);
     if(entry?.activity==='Live Pitching Support'&&!(plan.liveSessions||[]).some(session=>Number(session.block)===block))errors.push(`${player.name} has Live Pitching Support in Block ${block+1} without an active live session.`);
     if(entry?.activity==='Equipment / Ball Reset'){
