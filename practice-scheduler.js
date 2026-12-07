@@ -20,23 +20,20 @@
   return Array.from({length:BLOCK_COUNT},(_,index)=>({block:index+1,start:label(start+index*blockMinutes),end:label(start+Math.min(duration,(index+1)*blockMinutes))}));
  }
  function buildSchedule(players,startTime='18:00',durationMinutes=120,options={}){
-  // Keep the normal catcher-first policy; try coach-assisted warm-ups only if a short practice cannot otherwise fit required work.
+  // Enumerate each live placement once, without replaying the preceding tree.
   if(!options._shortWarmupRetry){
-   let count=0;
-   const run=(index,warm)=>buildSchedule(players,startTime,durationMinutes,{...options,_shortWarmupRetry:warm,_placementIndex:index,_collectPlacementCount:n=>{count=n}});
-   const base=run(0,'normal');
+   let placements=null;
+   const run=(placement,warm,collect)=>buildSchedule(players,startTime,durationMinutes,{...options,_shortWarmupRetry:warm,_selectedPlacement:placement,_collectPlacements:collect});
+   const base=run(null,'normal',list=>{placements=list});
    if(!base.feasibilityErrors.length&&!validate(base).length)return base;
-   if(count){
-    const warmModes=Number(durationMinutes)<120&&((players||[]).filter(p=>p.isCatcher&&p.canCatch!==false).length===1)?['normal','coach']:['normal'];
-    // Interleave warm-up strategies at each live placement; do not exhaust all
-    // normal permutations before trying a legal coach-assisted warm-up.
-    for(let index=0;index<count;index++){
-     for(const warm of warmModes){
-      if(index===0&&warm==='normal')continue;
-      const plan=run(index,warm);
-      if(!plan.feasibilityErrors.length&&!validate(plan).length)return plan;
-     }
-    }
+   if(placements){
+    const modes=Number(durationMinutes)<120&&((players||[]).filter(p=>p.isCatcher&&p.canCatch!==false).length===1)?['normal','coach']:['normal'];
+    let first=true;
+    for(const placement of placements){for(const warm of modes){
+     if(first&&warm==='normal')continue;
+     const plan=run(placement,warm);
+     if(!plan.feasibilityErrors.length&&!validate(plan).length)return plan;
+    }first=false;}
    }
    return base;
   }
@@ -75,6 +72,7 @@
   // Removed unused recursive grouped-assignment solver from the production build path.
   const pitchers=activeAttendees.filter(player=>player.canPitch),catchers=activeAttendees.filter(player=>player.canCatch);
   const liveSessions=[],coachPitch=false;
+  for(const p of activeAttendees){const full=p.availableFromBlock===0&&p.availableUntilBlock===BLOCK_COUNT;const needed=(p.prePracticeComplete?0:2)+3+(full?1:0)+(p.canPitch?1+(p.requiresPitchWarmup?1:0):0);if(p.availableUntilBlock-p.availableFromBlock<needed)feasibilityErrors.push(`${p.name} has too few available blocks for the required hitting${p.canPitch?' and pitching':''} work.`);}
   if(!pitchers.length)feasibilityErrors.push('No pitcher is available for Live. Live requires an attending player pitcher; Coach Pitch is Front Toss and cannot replace Live.');
   const today=new Date(),todayDate=Date.UTC(today.getFullYear(),today.getMonth(),today.getDate());
   const weekNumber=Math.floor((todayDate-Date.UTC(2026,7,31))/(7*24*60*60*1000));
@@ -119,25 +117,24 @@
     // coach/catcher resource allocation across all pitchers.
     return [block-1,block-2].some(warmBlock=>warmBlock>=2&&isOpen(pitcher,warmBlock));
    };
-   const startsFor=group=>liveBlocks.filter(block=>group.every((pitcher,offset)=>liveBlocks.includes(block+offset)&&pitcherCanUseLiveBlock(pitcher,block+offset)));
+   const startsByGroup=new Map(groups.map(group=>[group,liveBlocks.filter(block=>group.every((pitcher,offset)=>liveBlocks.includes(block+offset)&&pitcherCanUseLiveBlock(pitcher,block+offset)))]));
+   const startsFor=group=>startsByGroup.get(group);
    const ordered=groups.slice().sort((x,y)=>startsFor(x).length-startsFor(y).length||y.length-x.length);
-   let seen=0,selected=null;
-   const target=options._placementIndex||0;
-   const visit=index=>{
-    if(selected)return;
-    if(index===ordered.length){if(seen++===target)selected=placed.slice();return}
+   if(options._selectedPlacement)return options._selectedPlacement;
+   function* visit(index){
+    if(index===ordered.length){yield placed.slice();return}
     const group=ordered[index];
     const candidateStarts=startsFor(group).filter(block=>group.every((_,offset)=>!used.has(block+offset)));
     if(group.some(pitcher=>pitcher&&pitcher.availableUntilBlock<BLOCK_COUNT))candidateStarts.sort((a,b)=>b-a);
     for(const start of candidateStarts){
      group.forEach((pitcher,offset)=>{used.add(start+offset);placed.push({pitcher,liveBlock:start+offset})});
-     visit(index+1);
+     yield* visit(index+1);
      group.forEach((_,offset)=>used.delete(start+offset));placed.splice(placed.length-group.length,group.length);
     }
-   };
-   visit(0);
-   if(options._collectPlacementCount)options._collectPlacementCount(selected?target+2:seen);
-   return selected;
+   }
+   const iterator=visit(0),first=iterator.next();
+   if(options._collectPlacements)options._collectPlacements(first.done?null:(function*(){yield first.value;yield* iterator})());
+   return first.done?null:first.value;
 
   }
   let plannedSessions=feasibilityErrors.length?[]:placePitcherGroups(pitcherGroups);
@@ -346,6 +343,7 @@
    const consumeSearchNode=()=>{searchNodes++;if(searchNodes>SEARCH_NODE_LIMIT){searchCapped=true;return false}return true};
    const fullMask=((1<<count)-1)>>>0,memo=new Set();
    const popcount=value=>{let n=value>>>0,c=0;while(n){n&=n-1;c++}return c};
+   const capacityOk=(remaining,usedSlots,fourUsed)=>{let capacity=0,extra=0,covered=0;for(let i=0;i<slots.length;i++){if(usedSlots&(1<<i))continue;const mask=eligibleMasks[i]&remaining,n=popcount(mask);if(n<2)continue;covered|=mask;capacity+=Math.min(3,n);if(n>=4)extra++}return (covered>>>0)===(remaining>>>0)&&capacity+Math.min(extra,Math.max(0,frontTossFourLimit-fourUsed))>=popcount(remaining)};
    const combinations=(mask,size)=>{
     const bits=[];for(let i=0;i<count;i++)if(mask&(1<<i))bits.push(i);
     const out=[];
@@ -355,6 +353,7 @@
    const search=(remaining,usedSlots,fourUsed)=>{
     if(!consumeSearchNode())return null;
     if(!remaining)return [];
+    if(!capacityOk(remaining,usedSlots,fourUsed))return null;
     const key=remaining+'|'+usedSlots+'|'+fourUsed;if(memo.has(key))return null;
     // Pick the most constrained remaining player. Slots are independent station
     // opportunities, not chronological steps: a later chosen group may legitimately
@@ -397,6 +396,7 @@
    const searchAccepted=(remaining,usedSlots,fourUsed)=>{
     if(!consumeSearchNode())return null;
     if(remaining===0){const value=current.slice();return acceptSolution(materialize(value))?value:null}
+    if(!capacityOk(remaining,usedSlots,fourUsed))return null;
     const key=remaining+'|'+usedSlots+'|'+fourUsed+'|'+current.map(g=>g.slotIndex+':'+g.names.join(',')).sort().join(';');if(memo.has(key))return null;
     let anchor=-1,anchorSlots=null;
     for(let playerIndex=0;playerIndex<count;playerIndex++)if(remaining&(1<<playerIndex)){
