@@ -426,19 +426,29 @@
   const prePracticePlayers=activeAttendees.filter(player=>player.prePracticeComplete),reserveEarlyFront=prePracticePlayers.length>=2&&prePracticePlayers.length<=12;
   const frontTossCandidates=Array.from({length:BLOCK_COUNT},(_,block)=>block).filter(block=>!liveBlocks.has(block));
   const orderedFrontBlocks=frontTossCandidates.slice().sort((a,b)=>(a>=8?0:1)-(b>=8?0:1)||a-b),frontSlots=orderedFrontBlocks.flatMap(block=>[{block,lane:1},{block,lane:2}]);
+  let selectedMachine=null;
   if(!feasibilityErrors.length){
    const eligibleFront=(player,slot)=>isOpen(player,slot.block)&&(!reserveEarlyFront||(player.prePracticeComplete?slot.block<2:slot.block>=2));
+   let acceptedMachine=null;
    const leavesMachineFeasible=frontGroups=>{
     const occupied=Object.fromEntries(activeAttendees.map(player=>[player.name,new Set()]));
     frontGroups.forEach((names,index)=>names.forEach(name=>occupied[name].add(frontSlots[index].block)));
     const machineSlots=Array.from({length:BLOCK_COUNT},(_,block)=>({block}));
-    return !!assignStationGroups(activeAttendees,machineSlots,(player,slot)=>isOpen(player,slot.block)&&!occupied[player.name].has(slot.block),false,groups=>groups.every((names,block)=>!names.length||activeAttendees.filter(player=>isOpen(player,block)&&!occupied[player.name].has(block)).length-names.length!==1));
+    const free=machineSlots.map(({block})=>activeAttendees.filter(player=>isOpen(player,block)&&!occupied[player.name].has(block)));
+    const full=activeAttendees.filter(p=>p.availableFromBlock===0&&p.availableUntilBlock===BLOCK_COUNT);
+    if(full.some(p=>free.filter(list=>list.includes(p)).length<2))return false;
+    acceptedMachine=assignStationGroups(activeAttendees,machineSlots,(player,slot)=>isOpen(player,slot.block)&&!occupied[player.name].has(slot.block),0,groups=>{
+     const remaining=free.map((list,block)=>list.filter(p=>!groups[block].includes(p.name)));
+     return groups.every((names,block)=>!names.length||remaining[block].length!==1)&&full.every(p=>remaining.some(list=>list.length>=2&&list.includes(p)));
+    });
+    return !!acceptedMachine;
    };
    let frontGroups=assignStationGroups(activeAttendees,frontSlots,eligibleFront,0,leavesMachineFeasible);
    if(!frontGroups)frontGroups=assignStationGroups(activeAttendees,frontSlots,eligibleFront,1,leavesMachineFeasible);
    if(!frontGroups)frontGroups=assignStationGroups(activeAttendees,frontSlots,eligibleFront,2,leavesMachineFeasible);
    if(!frontGroups)feasibilityErrors.push('Front toss cannot be scheduled exactly once per player while keeping at least 2 players at every station, even after using the two allowed 4-player Front Toss groups.');
    else{
+    selectedMachine=acceptedMachine;
     frontGroups.forEach((names,index)=>{if(names.length===4){const slot=frontSlots[index];fallbackWarnings.push(`Block ${slot.block+1} uses 4 players at Front Toss Lane ${slot.lane}, an approved fallback when needed.`)}});
     frontGroups.forEach((names,index)=>names.forEach(name=>{const {block,lane}=frontSlots[index];schedule[name][block]={activity:`Front Toss Lane ${lane}`};frontTossAssignments.push({player:name,block,lane})}));
    }
@@ -446,7 +456,7 @@
   const frontTossBlocks=[...new Set(frontTossAssignments.map(item=>item.block))].sort((a,b)=>a-b);
   if(!feasibilityErrors.length){
    const machineSlots=Array.from({length:BLOCK_COUNT},(_,block)=>({block}));
-   const machineGroups=assignStationGroups(activeAttendees,machineSlots,(player,slot)=>isOpen(player,slot.block),false,groups=>groups.every((names,block)=>!names.length||activeAttendees.filter(player=>isOpen(player,block)).length-names.length!==1));
+   const machineGroups=selectedMachine;
    if(!machineGroups)feasibilityErrors.push('Machine cannot be scheduled exactly once per player in groups of 2–3 with the selected attendance and availability.');
    else machineGroups.forEach((names,index)=>names.forEach(name=>{schedule[name][machineSlots[index].block]={activity:'Machine'}}));
   }
