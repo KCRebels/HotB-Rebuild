@@ -4472,7 +4472,7 @@ function evalView(){
  return `<div class="eval-head">${evaluationReadOnly?`<button class="btn eval-nav" id="portalBack">Portal</button>`:`<span class="page-head-spacer"></span>`}<div class="eval-title"><h1>Evaluation</h1></div><div class="eval-contact-actions"></div></div>
  <label class="eval-player-filter"><span>Player</span><select class="player-select" id="evalSelect"><option>Team</option>${competitionRoster().map(r=>`<option ${evalPlayer===r.name?'selected':''}>${esc(r.name)}</option>`).join('')}</select></label>
  ${evalReportStyleFilters()}
- ${!evaluationReadOnly&&evalPlayer==='Team'?`<div style="margin:6px 16px 14px"><button class="btn black" id="syncScoutNow" type="button">Sync & Verify Rebels Scout</button><div id="scoutSyncStatus" style="font-size:13px;margin-top:7px" role="status">${esc(scoutSyncMessage)}</div></div>`:''}
+ ${!evaluationReadOnly&&evalPlayer==='Team'?`<div style="margin:6px 16px 14px"><button class="btn black" id="syncScoutNow" type="button">Update Scout &amp; Player Portals</button><div id="scoutSyncStatus" style="font-size:13px;margin-top:7px" role="status">${esc(scoutSyncMessage)}</div></div>`:''}
  ${player?`<div class="player-card player-profile ${practiceRateLabel?'has-practice-rate':''}"><div class="grad-year">${esc(player.grad)}</div><div class="player-photo">${player.photo?`<img src="${encodeURI(player.photo)}" alt="${esc(player.name)}">`:esc(player.name.split(' ').map(x=>x[0]).join(''))}</div><div class="player-info"><div class="name">${esc(player.name)}</div><div class="meta"><span>#${esc(player.jersey)}</span> | ${esc(player.positions)} | GPA ${esc(player.gpa)}</div><div class="interest">${esc(player.interest)} <span>| ${esc(player.school)}</span></div></div>${practiceRateLabel?`<div class="player-practice-rate">${practiceRateLabel}</div>`:''}</div>`:
  `<div class="player-card team-profile"><div class="player-photo team-photo"><img src="Rebels%20REG%20White%20with%20red%20wing%20-%20REGIONAL.png" alt="KC Rebels"></div><div class="player-info"><div class="name">KC Rebels</div><div class="meta">${pas.length} saved plate appearances</div></div></div>`}
  <div class="eval-tiles">
@@ -7844,9 +7844,22 @@ function bindEval(){
   if(!cloudUser||!cloudStore){scoutSyncMessage='Sign in to HotB Cloud Backup first.';if(status)status.textContent=scoutSyncMessage;return}
   if(cloudBusy){scoutSyncMessage='Cloud backup is busy. Try again when it finishes.';if(status)status.textContent=scoutSyncMessage;return}
   button.disabled=true;
-  if(status)status.textContent='Publishing public totals to Firebase…';
+  cloudBusy=true;
+  const portalFailures=[];
+  if(status)status.textContent='Updating Scout & Player Portals…';
+  const expected=db.roster.filter(p=>!p.isGuest&&!p.isTeamJenkins&&p.name);
   try{
-   const expected=db.roster.filter(p=>!p.isGuest&&!p.isTeamJenkins&&p.name);
+   for(let i=0;i<expected.length;i+=3){
+    await Promise.all(expected.slice(i,i+3).map(async p=>{
+     if(!p.portalId){portalFailures.push(p.name+' (missing permanent link)');return}
+     let timer;
+     try{
+      await Promise.race([publishPlayerEvaluationSnapshot(p),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('timeout')),90000)})]);
+     }catch(error){portalFailures.push(p.name+' ('+String(error?.message||error).slice(0,80)+')')}
+     finally{clearTimeout(timer)}
+    }));
+   }
+   if(status)status.textContent='Verifying Scout profiles…';
    if(!expected.length)throw new Error('No players available');
    const published=await publishScoutPublicProfiles();
    if(!published)throw new Error('Publication not completed');
@@ -7859,10 +7872,18 @@ function bindEval(){
     }
     const expectedTypes=measurementTypes(p).filter(type=>(db.measurements||[]).some(row=>row.player===p.name&&row.type===type));
     const saved=doc.data()?.athleticBests||{};
-    if(expectedTypes.some(type=>!Number.isFinite(Number(saved[type]?.value))))failures.push(p.name);
+    if(expectedTypes.some(type=>{
+     const rows=(db.measurements||[]).filter(row=>row.player===p.name&&row.type===type&&Number.isFinite(Number(row.value)));
+     if(!rows.length)return false;
+     const isTime=['Home to First','Pop Time'].includes(type);
+     const best=rows.reduce((a,b)=>isTime?(Number(a.value)<=Number(b.value)?a:b):(Number(a.value)>=Number(b.value)?a:b));
+     return !saved[type]||Number(saved[type].value)!==Number(best.value)||String(saved[type].date||'')!==String(best.date||'')||String(saved[type].event||'')!==String(best.event||'');
+    }))failures.push(p.name);
    }
    scoutSyncMessage=failures.length?'Not verified for: '+failures.join(', '):'Verified '+expected.length+' player profiles in Firebase.';
   }catch(error){scoutSyncMessage='Scout sync failed: '+String(error?.message||error).slice(0,120)}
+  scoutSyncMessage+=(portalFailures.length?' Player portals not confirmed: '+portalFailures.join(', '):' Player portals updated: '+expected.length+'.');
+  cloudBusy=false;
   if(status)status.textContent=scoutSyncMessage;
   button.disabled=false;
  });
