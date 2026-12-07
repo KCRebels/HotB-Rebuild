@@ -1783,7 +1783,7 @@ async function publishScoutPublicProfiles(){
    if(!rows.length)continue;
    const isTime=['Home to First','Pop Time'].includes(type);
    const best=rows.reduce((a,b)=>isTime?(Number(a.value)<=Number(b.value)?a:b):(Number(a.value)>=Number(b.value)?a:b));
-   bests[type]={value:Number(best.value),date:String(best.date||''),source:String(best.source||'HotB')};
+   bests[type]={value:Number(best.value),date:String(best.date||''),source:String(best.source||'HotB'),event:String(best.event||'')};
   }
   // Pitching summaries are entered/imported into HotB from GameChanger.
   // Keep their display values exactly as stored; do not recompute or invent them.
@@ -2915,7 +2915,7 @@ function playerEvaluationPortalPayload(playerName){
  const teamPas=sourceGames.flatMap(game=>game.plateAppearances||[]).filter(pa=>competitionRoster().some(item=>item.name===pa.hitter));
  const games=(VERIFIED_REBELS_PORTALS[playerName]?(db.savedGames||[]):sourceGames).map(game=>{const pitches=(game.pitches||[]).filter(p=>p.hitter===playerName).map(p=>pick(p,pitchFields)),plateAppearances=(game.plateAppearances||[]).filter(pa=>pa.hitter===playerName).map(pa=>{const payload=pick(pa,paFields),paKey=HotBEvaluationStats.plateAppearanceKey(pa),execution=HotBEvaluationStats.executionFromPitches(pitches.filter(p=>HotBEvaluationStats.plateAppearanceKey(p)===paKey),player);return{...payload,executionSuccesses:execution.successes,executionAttempts:execution.attempts}});return{id:game.id,date:game.date,opponent:game.opponent,scrimmage:!!game.scrimmage,plateAppearances,pitches}}).filter(game=>game.plateAppearances.length||game.pitches.length);
  const playerPas=games.flatMap(game=>game.plateAppearances||[]),playerMetrics=HotBEvaluationStats.hotBMetrics(playerPas,teamPas),fullSnapshot=HotBEvaluationStats.evaluationSnapshot({roster:db.roster,savedGames:sourceGames,currentGame:null},playerName),s=fullSnapshot.stats;
- const playerMeasurements=(db.measurements||[]).filter(item=>item.player===playerName).map(({id,player,type,value,date})=>({id,player,type,value,date}));
+ const playerMeasurements=(db.measurements||[]).filter(item=>item.player===playerName).map(({id,player,type,value,date,event})=>({id,player,type,value,date,event:event||''}));
  const published={PA:s.PA,hotB:playerMetrics.hotB,rp:s.PA?s.rp:null,AVG:s.AVG,OBP:s.OBP,SLG:s.SLG,kPct:s.kPct,contactPct:s.contactPct,resultLabel:HotBEvaluationStats.isSlapHitter(player)||['Maia Waddell','Hailey Marsh'].includes(playerName)?'IPA%':'HHB%',resultValue:(HotBEvaluationStats.isSlapHitter(player)||['Maia Waddell','Hailey Marsh'].includes(playerName))?s.ipaPct:s.hhbPct,decision:fullSnapshot.decision?.rate??fullSnapshot.decision?.decisionRate??fullSnapshot.decision?.percentage??null,execution:fullSnapshot.execution?.rate??null,heatByResult:fullSnapshot.heatByResult,countPerformanceByBucket:fullSnapshot.countPerformanceByBucket,pitchPerformanceByType:fullSnapshot.pitchPerformanceByType};
  return JSON.parse(JSON.stringify({roster:[pick(profileSource,rosterFields)],savedGames:games,gameGroups:VERIFIED_REBELS_PORTALS[playerName]?(db.gameGroups||[]).map(g=>({name:g.name,ids:(g.gameIds||[]).map(String)})):[],currentGame:null,evaluationSeason:season,evaluationFilterLabel,playerMetrics:{hotB:playerMetrics.hotB},published,measurements:playerMeasurements}));
 }
@@ -2925,7 +2925,7 @@ function coachEvaluationPortalPayload(){
  const pick=(source,keys)=>Object.fromEntries(keys.filter(key=>source?.[key]!==undefined).map(key=>[key,source[key]]));
  const compactGame=game=>game?{id:game.id,date:game.date,opponent:game.opponent,plateAppearances:game.plateAppearances||[],pitches:(game.pitches||[]).map(pitch=>pick(pitch,pitchFields))}:null;
  const competitionNames=new Set(competitionRoster().map(player=>player.name)),filterGame=game=>{const compact=compactGame(game);if(!compact)return null;compact.plateAppearances=(compact.plateAppearances||[]).filter(pa=>competitionNames.has(pa.hitter));compact.pitches=(compact.pitches||[]).filter(pitch=>competitionNames.has(pitch.hitter));return compact};
- const practiceHistory=(window.HotBPracticeHistory?.records(db.practiceHistory)||[]).map(record=>({...record,attendees:Array.isArray(record.attendees)?record.attendees.filter(name=>competitionNames.has(name)):record.attendees,rosterPlayers:Array.isArray(record.rosterPlayers)?record.rosterPlayers.filter(name=>competitionNames.has(name)):record.rosterPlayers,excludedAttendancePlayers:Array.isArray(record.excludedAttendancePlayers)?record.excludedAttendancePlayers.filter(name=>competitionNames.has(name)):record.excludedAttendancePlayers})),payload={roster:competitionRoster().filter(player=>!player.isGuest).map(player=>Object.fromEntries(fields.map(key=>[key,player[key]??'']))),savedGames:db.savedGames.map(filterGame),measurements:(db.measurements||[]).filter(item=>competitionNames.has(item.player)).map(({id,player,type,value,date})=>({id,player,type,value,date})),coaches:(db.coaches||[]).map(({coachName,coachEmail,collegeName,lastUpdated})=>({coachName,coachEmail,collegeName,lastUpdated})),practiceHistory,currentGame:filterGame(db.currentGame)};
+ const practiceHistory=(window.HotBPracticeHistory?.records(db.practiceHistory)||[]).map(record=>({...record,attendees:Array.isArray(record.attendees)?record.attendees.filter(name=>competitionNames.has(name)):record.attendees,rosterPlayers:Array.isArray(record.rosterPlayers)?record.rosterPlayers.filter(name=>competitionNames.has(name)):record.rosterPlayers,excludedAttendancePlayers:Array.isArray(record.excludedAttendancePlayers)?record.excludedAttendancePlayers.filter(name=>competitionNames.has(name)):record.excludedAttendancePlayers})),payload={roster:competitionRoster().filter(player=>!player.isGuest).map(player=>Object.fromEntries(fields.map(key=>[key,player[key]??'']))),savedGames:db.savedGames.map(filterGame),measurements:(db.measurements||[]).filter(item=>competitionNames.has(item.player)).map(({id,player,type,value,date,event})=>({id,player,type,value,date,event:event||''})),coaches:(db.coaches||[]).map(({coachName,coachEmail,collegeName,lastUpdated})=>({coachName,coachEmail,collegeName,lastUpdated})),practiceHistory,currentGame:filterGame(db.currentGame)};
  return JSON.parse(JSON.stringify(payload));
 }
 function withCoachEvaluationData(callback){const original=db,readOnly=evaluationReadOnly;db=portalData?.evaluationData||{roster:[],savedGames:[],measurements:[],coaches:[],practiceHistory:[],currentGame:null};evaluationReadOnly=true;try{return callback()}finally{db=original;evaluationReadOnly=readOnly}}
@@ -2976,7 +2976,7 @@ function portalPlayerEvaluationView(){
  const countBuckets=['0-0','0-2','1-2','2-2','3-2','6+'],counts=countBuckets.map(bucket=>(published?.countPerformanceByBucket||snapshot.countPerformanceByBucket)?.[bucket]||{bucket,H:0,H4O:0,K:0,AVG:0});
  const pitchNames={FB:'Fastball',CH:'Changeup',RS:'Rise',DP:'Drop',CV:'Curve',SC:'Screw'},pitchRows=Object.entries(pitchNames).map(([key,label])=>{const row=(published?.pitchPerformanceByType||snapshot.pitchPerformanceByType)?.[key];if(!row?.n)return'';return`<div class="portal-eval-row"><span><b>${esc(label)}</b><small>${row.n} pitches</small></span><span>Contact <b>${row.contactRate==null?'—':Math.round(row.contactRate*100)+'%'}</b></span></div>`}).join('');
  const heat=(published?.heatByResult||snapshot.heatByResult)?.ALL||[],heatTotal=heat.reduce((sum,value)=>sum+Number(value||0),0),heatZones=['T1','T2','L1','L2','C1','C2','C3','C4','R1','R2','B1','B2'];
- const bestMeasure=type=>{const rows=(payload.measurements||[]).filter(m=>m.type===type).map(m=>Number(m.value)).filter(Number.isFinite),lower=['Home to First','Pop Time'].includes(type);return rows.length?(lower?Math.min(...rows):Math.max(...rows)):null};
+ const bestMeasure=type=>{const rows=(payload.measurements||[]).filter(m=>m.type===type&&Number.isFinite(Number(m.value))),lower=['Home to First','Pop Time'].includes(type);return rows.length?rows.reduce((a,b)=>lower?(Number(a.value)<=Number(b.value)?a:b):(Number(a.value)>=Number(b.value)?a:b)):null};
  const measureTypes=['Home to First','Overhand Throw','Exit Velocity','Broad Jump',...(String(player.positions||'').toUpperCase().includes('P')?['Fastball','Changeup']:[]),...(String(player.positions||'').toUpperCase().split(/[^A-Z0-9]+/).includes('C')?['Pop Time']:[])];
  const measureUnit=type=>['Home to First','Pop Time'].includes(type)?'SEC':['Broad Jump'].includes(type)?'IN':'MPH';
  const hpLabel=slap?'Reach%':'HP%',hpValue=slap?displayStats.reachPct:(published?.execution??snapshot.execution?.rate??null);
@@ -2990,7 +2990,7 @@ function portalPlayerEvaluationView(){
  <section class="portal-eval-chart-section"><h2>Heat Chart</h2><div class="portal-eval-heat-grid">${heatZones.map((zone,i)=>`<div class="portal-eval-heat-zone"><span>${esc(zone)}</span><b>${Number(heat[i]||0)}</b></div>`).join('')}</div><div class="portal-eval-chart-note">${heatTotal} located pitches</div></section>
  <section class="portal-eval-chart-section"><h2>Count Performance</h2><div class="portal-eval-count-key"><span>H</span><span>|</span><span>H4O</span><span>|</span><span>K</span><span>|</span><span>AVG</span></div><div class="portal-eval-count-list">${counts.map(row=>`<div class="portal-eval-count-row"><b>${esc(row.bucket)}</b><span>${row.H||0}</span><span>|</span><span>${row.H4O||0}</span><span>|</span><span>${row.K||0}</span><span>|</span><span>${Number(row.AVG||0).toFixed(3).replace(/^0/,'')}</span></div>`).join('')}</div></section>
  <section class="portal-eval-chart-section"><h2>Pitch Performance</h2><div class="portal-eval-pitch-grid">${pitchRows||'<p class="portal-eval-chart-note">No tracked pitches in this evaluation period.</p>'}</div></section>
- <section class="athletic"><div class="athletic-head"><h2>Athletic Bests</h2></div><div class="measure-grid">${measureTypes.map(type=>{const best=bestMeasure(type);return`<div class="measure"><h3>${esc(type)}</h3><div class="best">${best==null?'—':type==='Home to First'?best.toFixed(2):best}</div><div class="note">${best==null?'No result recorded':measureUnit(type)}</div></div>`}).join('')}</div></section>
+ <section class="athletic"><div class="athletic-head"><h2>Athletic Bests</h2></div><div class="measure-grid">${measureTypes.map(type=>{const row=bestMeasure(type),best=row?Number(row.value):null;return`<div class="measure"><h3>${esc(type)}</h3><div class="best">${best==null?'—':type==='Home to First'?best.toFixed(2):best}</div><div class="note">${row?measurementBestNote(row):'No result recorded'}</div></div>`}).join('')}</div></section>
  <p class="portal-eval-private">This evaluation contains only your information. Team rankings and roster comparison lists are not available in the player portal.</p>
  </main>`;
 }
@@ -4507,6 +4507,13 @@ function formatMeasurementValue(type,value){
  const number=Number(value);
  return type==='Home to First'&&Number.isFinite(number)?number.toFixed(2):value;
 }
+function measurementBestNote(row){
+ if(!row)return '';
+ const date=String(row.date||'');
+ const parsed=new Date(date+'T12:00:00');
+ const label=date&&!Number.isNaN(parsed.valueOf())?parsed.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):'Date not recorded';
+ return esc(label)+(row.event?'<span style="display:block;overflow-wrap:anywhere">'+esc(row.event)+'</span>':'');
+}
 function measurementCard(player,type){
  const rows=db.measurements.filter(m=>(!player||m.player===player.name)&&m.type===type);
  const isTime=['Home to First','Pop Time'].includes(type);
@@ -4517,8 +4524,9 @@ function measurementCard(player,type){
   const bestPlayers=best===null?[]:[...new Set(entries.filter(entry=>entry.value===best).map(entry=>entry.row.player))];
   return `<div class="measure team-measure"><h3>${type}</h3><div class="best">${best===null?'—':formatMeasurementValue(type,best)}</div><div class="note">${bestPlayers.length?esc(bestPlayers.join(' / ')):'No results recorded'}</div></div>`;
  }
- if(evaluationReadOnly)return `<div class="measure"><h3>${type}</h3><div class="best">${best===null?'—':formatMeasurementValue(type,best)}</div><div class="note">${vals.length?`${vals.length} attempt${vals.length===1?'':'s'} recorded`:'No result recorded'}</div></div>`;
- return `<button class="measure" data-measure="${esc(type)}"><h3>${type}</h3><div class="best">${best===null?'—':formatMeasurementValue(type,best)}</div><div class="note">${vals.length?`${vals.length} attempt${vals.length===1?'':'s'} recorded`:'Tap to record'}</div></button>`;
+ const bestRow=entries.find(entry=>entry.value===best)?.row;
+ if(evaluationReadOnly)return `<div class="measure"><h3>${type}</h3><div class="best">${best===null?'—':formatMeasurementValue(type,best)}</div><div class="note">${bestRow?measurementBestNote(bestRow):'No result recorded'}</div></div>`;
+ return `<button class="measure" data-measure="${esc(type)}"><h3>${type}</h3><div class="best">${best===null?'—':formatMeasurementValue(type,best)}</div><div class="note">${bestRow?measurementBestNote(bestRow):'Tap to record'}</div></button>`;
 }
 function evalGuide(title){
  if(title==='Reach%')return `<div class="modal-backdrop"><div class="modal dark"><div class="modal-header"><div><div class="small" style="color:#ddd;letter-spacing:2px">PLAYER EVALUATION GUIDE</div><h2>Reach Percentage</h2></div><button class="btn" data-close>Close</button></div><hr style="border-color:#555"><p style="font-size:22px;line-height:1.45;font-weight:400">Reach% is the percentage of plate appearances in which the hitter reaches base by a hit, walk, hit-by-pitch, error, or fielder’s choice. It gives slap hitters credit for using speed and pressure to reach safely, including outcomes that official OBP does not count.</p><p class="small" style="color:#ddd">Reach% is not color-graded.</p></div></div>`;
@@ -4614,7 +4622,7 @@ function recordModal(){
  <div class="stopwatch" id="measurementStopwatch" ${timed?'':'hidden'}><div class="timer-actions"><button class="btn green" id="timerStart">Start</button><button class="btn red" id="timerSave" hidden>Save</button></div><div class="timer-display"><div class="small">STOPWATCH</div><div class="time" id="timerTime">0.00</div></div></div>
  <div class="manual-entry ${timed?'':'manual-entry-large'}" id="manualEntryPanel" ${timed?'hidden':''}><label class="label" id="measurementUnitLabel">${measurementUnit(selectedType)}</label><div class="manual-entry-row"><input class="input" id="mValue" inputmode="decimal" placeholder="${timed?'0.00':'0'}"><button class="btn red" id="saveManualMeasurement" disabled>Save</button></div></div>
  <div class="measurement-attempt-row ${timed?'':'without-manual'}" id="measurementAttemptRow"><button class="tab fixed-tab manual-attempt" id="manualEntryToggle" ${timed?'':'hidden'}>Manual</button><div class="measurement-attempt-scroll" id="measurementAttempts">${attempts.map((m,i)=>`<button class="tab attempt-box" data-delete-measurement="${m.id}" title="Delete attempt ${i+1}">${esc(formatMeasurementValue(selectedType,m.value))}</button>`).join('')}</div></div>
- <div class="measurement-date"><label class="label" for="mDate">Date</label><input class="input" id="mDate" type="date" value="${new Date().toISOString().slice(0,10)}"></div>
+ <div class="measurement-date"><label class="label" for="mDate">Date</label><input class="input" id="mDate" type="date" value="${new Date().toISOString().slice(0,10)}"></div><div class="measurement-date"><label class="label" for="mEvent">Event / Location (optional)</label><input class="input" id="mEvent" type="text" maxlength="120" placeholder="KU Camp or Showtime Event"></div>
  <div class="measurement-finish-row savebar"><button class="btn clear-measurements" id="clearMeasurements">Clear All</button><button class="btn black" id="finishMeasurements">Save &amp; Close</button></div>
  <p class="small">Every attempt is retained. The player page displays the best result.</p></div></div>`;
 }
@@ -7907,7 +7915,7 @@ function bindRecord(){
  const updateAttemptBoxes=()=>{const type=$('#mType').value;$('#measurementAttempts').innerHTML=attemptRows().map((m,i)=>`<button class="tab attempt-box" data-delete-measurement="${m.id}" title="Delete attempt ${i+1}">${esc(formatMeasurementValue(type,m.value))}</button>`).join('')};
  const storeMeasurement=value=>{
   const playerName=$('#mPlayer').value,player=competitionRoster().find(item=>item.name===playerName);if(!player)return;
-  db.measurements.push({id:crypto.randomUUID(),player:player.name,type:$('#mType').value,value:Number(value),date:$('#mDate').value});
+  db.measurements.push({id:crypto.randomUUID(),player:player.name,type:$('#mType').value,value:Number(value),date:$('#mDate').value,event:$('#mEvent').value.trim()});
   save();updateAttemptBoxes();
  };
  const updateStopwatch=()=>{
