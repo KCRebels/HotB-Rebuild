@@ -15,4 +15,17 @@ jobs:
           node-version: '20'
       - run: node --check app-coach-rebels-portals-v10.js
       - run: node practice-regional-regression.test.js
+  exhaustive:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        duration: [60, 75, 90, 105, 120, 135, 150, 165, 180]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
       - run: node practice-exhaustive-attendance.test.js
+        env:
+          DURATION: ${{ matrix.duration }}
