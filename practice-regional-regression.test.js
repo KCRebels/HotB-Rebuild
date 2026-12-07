@@ -41,3 +41,10 @@ for(const d of [90,120,150,180])for(const mode of ['full','late','early','mixed'
  cases++;
 }
 console.log('Passed '+cases+' isolated KC Rebels practice scenarios plus timer and recovery assertions.');
+
+// Previously slow or incorrectly rejected attendance combinations must now build.
+for(const [d,mask] of [[90,4335],[90,4849],[150,13052]]){
+ const players=roster.filter((_,i)=>mask&(1<<i)).map(p=>({...p,requiresPitchWarmup:p.name!=='Makenna'}));
+ const start=Date.now(),plan=scheduler.buildSchedule(players,'17:30',d);
+ assert.deepEqual(plan.feasibilityErrors,[],d+' mask '+mask);assert.deepEqual(scheduler.validate(plan),[]);assert.ok(Date.now()-start<2000,'previously slow scenario');
+}
