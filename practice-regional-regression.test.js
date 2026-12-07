@@ -48,3 +48,14 @@ for(const [d,mask] of [[90,4335],[90,4849],[150,13052]]){
  const start=Date.now(),plan=scheduler.buildSchedule(players,'17:30',d);
  assert.deepEqual(plan.feasibilityErrors,[],d+' mask '+mask);assert.deepEqual(scheduler.validate(plan),[]);assert.ok(Date.now()-start<2000,'previously slow scenario');
 }
+
+// Exercise every regional player individually with varied availability and role selection.
+let variantValid=0,variantRejected=0;
+for(const d of [60,75,90,105,120,135,150,165,180])for(let i=0;i<roster.length;i++)for(const mode of ['late','early','role']){
+ const n=Math.ceil(d/12),players=roster.map((p,j)=>({...p,requiresPitchWarmup:p.name!=='Makenna',...(i===j?(mode==='late'?{availableFromBlock:2}:mode==='early'?{availableUntilBlock:n-2}:{canPitch:false,canCatch:false}):{})}));
+ const start=Date.now(),plan=scheduler.buildSchedule(players,'17:30',d);
+ assert.ok(Date.now()-start<2000,'slow '+d+' '+i+' '+mode);
+ if(plan.feasibilityErrors.length){variantRejected++;continue}
+ assert.deepEqual(scheduler.validate(plan),[],d+' '+i+' '+mode);variantValid++;
+}
+console.log(JSON.stringify({variantValid,variantRejected}));
