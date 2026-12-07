@@ -160,6 +160,7 @@
    const playerCaughtBlocks=Math.min(2,sessionCount-1);
    catcherTargets.push(...Array(sessionCount-playerCaughtBlocks).fill(false),...Array(playerCaughtBlocks).fill(true));
   }else catcherTargets.push(...Array(sessionCount).fill(false));
+  const spareRoleBlocks=p=>Math.max(0,p.availableUntilBlock-p.availableFromBlock-(p.prePracticeComplete?0:2)-3-(p.availableFromBlock===0&&p.availableUntilBlock===BLOCK_COUNT?1:0)-(p.canPitch?1+(p.requiresPitchWarmup?1:0):0));
   const liveCatcherLoads=new Map(orderedCatchers.map(catcher=>[catcher.name,0]));
   const sessionPlans=plannedSessions.map((item,index)=>{
    const {pitcher,liveBlock}=item;
@@ -167,7 +168,7 @@
     const aMatch=pitcher&&a.isGuest===pitcher.isGuest?0:1,bMatch=pitcher&&b.isGuest===pitcher.isGuest?0:1;
     return aMatch-bMatch||(liveCatcherLoads.get(a.name)||0)-(liveCatcherLoads.get(b.name)||0)||orderedCatchers.indexOf(a)-orderedCatchers.indexOf(b);
    }):[];
-   const catcher=catcherChoices.find(candidate=>(liveCatcherLoads.get(candidate.name)||0)<2&&candidate.name!==pitcher?.name&&isOpen(candidate,liveBlock))||null;
+   const catcher=catcherChoices.find(candidate=>(liveCatcherLoads.get(candidate.name)||0)<Math.min(2,spareRoleBlocks(candidate))&&candidate.name!==pitcher?.name&&isOpen(candidate,liveBlock))||null;
    if(usePlayerCatcher&&!catcher){
     if(coachPitch)feasibilityErrors.push(`Block ${liveBlock+1} cannot use Coach Pitch because no eligible catcher is available. Add a catcher, adjust availability, or use a player pitcher.`);
     else fallbackWarnings.push(`Block ${liveBlock+1} uses 9Square because no eligible catcher is available for that live session.`);
@@ -206,7 +207,7 @@
    if(!remaining.length)return true;
    let chosenIndex=-1,chosenOptions=null;
    for(let index=0;index<remaining.length;index++){
-    const item=remaining[index],possible=warmOptionsFor(item).filter(option=>option.catcher?(warmupCatcherLoads.get(option.catcher.name)||0)<1:!coachWarmupBlocks.has(option.block));
+    const item=remaining[index],possible=warmOptionsFor(item).filter(option=>option.catcher?(warmupCatcherLoads.get(option.catcher.name)||0)<Math.min(1,Math.max(0,spareRoleBlocks(option.catcher)-(liveCatcherLoads.get(option.catcher.name)||0))):!coachWarmupBlocks.has(option.block));
     if(!possible.length)return false;
     if(chosenOptions===null||possible.length<chosenOptions.length){chosenIndex=index;chosenOptions=possible}
    }
@@ -429,19 +430,21 @@
   let selectedMachine=null;
   if(!feasibilityErrors.length){
    const eligibleFront=(player,slot)=>isOpen(player,slot.block)&&(!reserveEarlyFront||(player.prePracticeComplete?slot.block<2:slot.block>=2));
-   let acceptedMachine=null;
+   let acceptedMachine=null;const failedFrontLayouts=new Set();
    const leavesMachineFeasible=frontGroups=>{
     const occupied=Object.fromEntries(activeAttendees.map(player=>[player.name,new Set()]));
     frontGroups.forEach((names,index)=>names.forEach(name=>occupied[name].add(frontSlots[index].block)));
     const machineSlots=Array.from({length:BLOCK_COUNT},(_,block)=>({block}));
     const free=machineSlots.map(({block})=>activeAttendees.filter(player=>isOpen(player,block)&&!occupied[player.name].has(block)));
     const full=activeAttendees.filter(p=>p.availableFromBlock===0&&p.availableUntilBlock===BLOCK_COUNT);
-    if(full.some(p=>free.filter(list=>list.includes(p)).length<2))return false;
-    acceptedMachine=assignStationGroups(activeAttendees,machineSlots,(player,slot)=>isOpen(player,slot.block)&&!occupied[player.name].has(slot.block),0,groups=>{
+    const layoutKey=free.map(list=>list.map(p=>p.name).join(',')).join('|');
+    if(failedFrontLayouts.has(layoutKey))return false;
+    if(full.some(p=>free.filter(list=>list.includes(p)).length<2)){failedFrontLayouts.add(layoutKey);return false}
+    acceptedMachine=assignStationGroups(activeAttendees,machineSlots,(player,slot,index,peers)=>isOpen(player,slot.block)&&!occupied[player.name].has(slot.block)&&(!peers.length||free[slot.block].length!==peers.length+2),0,groups=>{
      const remaining=free.map((list,block)=>list.filter(p=>!groups[block].includes(p.name)));
      return groups.every((names,block)=>!names.length||remaining[block].length!==1)&&full.every(p=>remaining.some(list=>list.length>=2&&list.includes(p)));
     });
-    return !!acceptedMachine;
+    if(!acceptedMachine)failedFrontLayouts.add(layoutKey);return !!acceptedMachine;
    };
    let frontGroups=assignStationGroups(activeAttendees,frontSlots,eligibleFront,0,leavesMachineFeasible);
    if(!frontGroups)frontGroups=assignStationGroups(activeAttendees,frontSlots,eligibleFront,1,leavesMachineFeasible);
