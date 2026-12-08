@@ -1796,7 +1796,8 @@ async function publishScoutPublicProfiles(){
   const data={playerName:player.name,source:'HotB',status:'published',season,athleticBests:bests,pitching,publishedAt:firebase.firestore.FieldValue.serverTimestamp(),
    // Clear obsolete season totals when no valid games exist; merge must not leave
    // last season's figures masquerading as current stats.
-   PA:null,AVG:null,OBP:null,kPct:null,hhbPct:null,decisionPct:null,
+   PA:null,AVG:null,OBP:null,H:null,RBI:null,K:null,BB:null,contactPct:null,IPA:null,ipaPct:null,hhbBreakdown:null,
+   kPct:null,hhbPct:null,decisionPct:null,
    abaFirstPct:null,abaTwoPct:null,decisionBreakdown:null,abaFirstBreakdown:null,abaTwoBreakdown:null,
    gameCount:0,statsAsOf:null};
   const hasCurrentGames=games.some(g=>(g.plateAppearances||[]).some(pa=>pa.hitter===player.name));
@@ -1804,8 +1805,15 @@ async function publishScoutPublicProfiles(){
    const snapshot=HotBEvaluationStats.evaluationSnapshot({savedGames:games,currentGame:null,roster:db.roster},player.name);
    const stats=snapshot.stats;
    if(stats&&stats.PA){
-    Object.assign(data,{PA:stats.PA,AVG:stats.AVG,OBP:stats.OBP,kPct:stats.kPct,hhbPct:stats.hhbPct,
+    Object.assign(data,{PA:stats.PA,AVG:stats.AVG,OBP:stats.OBP,H:stats.H,RBI:stats.RBI,K:stats.K,BB:stats.BB,
+       contactPct:stats.contactPct,IPA:stats.IPA,ipaPct:stats.ipaPct,kPct:stats.kPct,hhbPct:stats.hhbPct,
        gameCount:games.filter(g=>(g.plateAppearances||[]).some(pa=>pa.hitter===player.name)).length});
+    const averageOnContact=flag=>{
+     const attempts=snapshot.pas.filter(pa=>pa[flag]&&['HIT','H4O','E','FC','K'].includes(pa.outcome));
+     return attempts.length?attempts.filter(pa=>pa.outcome==='HIT').length/attempts.length:null;
+    };
+    data.hhbBreakdown={weakPct:stats.battedBalls?stats.WEAK/stats.battedBalls:0,
+       avgOnHhb:averageOnContact('hhb'),avgOnWeak:averageOnContact('weak')};
     data.statsAsOf=games.filter(g=>(g.plateAppearances||[]).some(pa=>pa.hitter===player.name)).map(g=>g.date).sort().at(-1)||null;
     const decision=window.HotBDecisionQuality?.summary?.(games,player.name,db.roster);
     if(decision&&Number.isFinite(decision.rate)){
