@@ -85,7 +85,7 @@
   const machinePlayers=shortTunnelPlan?activeAttendees.filter(p=>!p.canPitch&&!p.canCatch):activeAttendees;
   const hitterSessionsNeeded=Math.ceil(activeAttendees.length/(shortTunnelPlan?4:3));
   const orderedPitchers=pitchers.slice().sort((a,b)=>a.availableUntilBlock-b.availableUntilBlock||a.availableFromBlock-b.availableFromBlock||a.name.localeCompare(b.name));
-  const plannedSessionCount=pitchers.length?Math.max(pitchers.length,hitterSessionsNeeded):0;
+  const plannedSessionCount=pitchers.length?Math.max(shortTunnelPlan?Math.min(pitchers.length,3):pitchers.length,hitterSessionsNeeded):0;
   const frontCapacity=Math.max(0,BLOCK_COUNT-2-plannedSessionCount)*6+2;
   // Full-attendance players who have not completed pre-practice cannot use
   // the first two blocks for Front Toss. Live blocks exclude Front Toss.
@@ -100,10 +100,13 @@
    pitcherGroups=[Array(pitcherSessionCount).fill(orderedPitchers[0]),...Array.from({length:plannedSessionCount-pitcherSessionCount},()=>[null])];
    if(plannedSessionCount>pitcherSessionCount)feasibilityErrors.push(`${activeAttendees.length} available players require ${plannedSessionCount} Live blocks, but ${orderedPitchers[0].name} can safely cover only ${pitcherSessionCount}. Add another pitcher, make an attending pitcher available, or adjust attendance.`);
   }else if(pitchers.length){
-   const extraPitcherSessions=plannedSessionCount-pitchers.length;
+   const eligiblePitchers=shortTunnelPlan?orderedPitchers.filter(p=>Array.from({length:BLOCK_COUNT},(_,b)=>b).some(b=>b>=3&&isOpen(p,b)&&(!p.requiresPitchWarmup||[b-1,b-2].some(w=>w>=2&&isOpen(p,w))))).slice(0,3):orderedPitchers;
+   const extraPitcherSessions=plannedSessionCount-eligiblePitchers.length;
    if(extraPitcherSessions>pitchers.length)feasibilityErrors.push(`${activeAttendees.length} available players require at least ${hitterSessionsNeeded} live blocks. Even if each of the ${pitchers.length} available pitchers throws two consecutive blocks, HotB is short ${extraPitcherSessions-pitchers.length} live block${extraPitcherSessions-pitchers.length===1?'':'s'}. Add another pitcher, make an attending pitcher available, or adjust attendance.`);
    const doubleNames=new Set(rotatedPitchers.slice(0,Math.min(extraPitcherSessions,pitchers.length)).map(player=>player.name));
-   pitcherGroups=orderedPitchers.map(pitcher=>doubleNames.has(pitcher.name)?[pitcher,pitcher]:[pitcher]);
+   pitcherGroups=eligiblePitchers.map(pitcher=>doubleNames.has(pitcher.name)?[pitcher,pitcher]:[pitcher]);
+   if(shortTunnelPlan)orderedPitchers.filter(p=>!eligiblePitchers.includes(p)).forEach(p=>fallbackWarnings.push(`${p.name} is hitting only in this short rotation; no safe Live slot is available.`));
+   if(shortTunnelPlan&&eligiblePitchers.length<3)feasibilityErrors.push('The 72-minute rotation needs three pitchers available for full live blocks after warm-up.');
   }
   function placePitcherGroups(groups){
    // Live may use every block after the required Warm-Up/Tee opening: Blocks
