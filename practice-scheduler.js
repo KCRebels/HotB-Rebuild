@@ -81,7 +81,7 @@
   const heavyCatcherIndex=((weekNumber%2)+2)%2;
   const catcherRotate=catchers.length?heavyCatcherIndex%catchers.length:0;
   const orderedCatchers=catchers.slice(catcherRotate).concat(catchers.slice(0,catcherRotate));
-  const shortTunnelPlan=duration===72&&activeAttendees.length===10&&pitchers.length===3&&catchers.length===1;
+  const shortTunnelPlan=duration===72&&activeAttendees.length===10;
   const machinePlayers=shortTunnelPlan?activeAttendees.filter(p=>!p.canPitch&&!p.canCatch):activeAttendees;
   const hitterSessionsNeeded=Math.ceil(activeAttendees.length/(shortTunnelPlan?4:3));
   const orderedPitchers=pitchers.slice().sort((a,b)=>a.availableUntilBlock-b.availableUntilBlock||a.availableFromBlock-b.availableFromBlock||a.name.localeCompare(b.name));
@@ -160,7 +160,7 @@
   else if(coachPitch)catcherTargets.push(...Array(sessionCount).fill(true));
   else if(sessionCount===1)catcherTargets.push(orderedCatchers.length>0);
   else if(orderedCatchers.length>1){
-   const playerCaughtBlocks=Math.min(sessionCount,orderedCatchers.length*2),firstCount=Math.ceil(playerCaughtBlocks/2),secondCount=Math.floor(playerCaughtBlocks/2),nineSquareCount=sessionCount-playerCaughtBlocks;
+   const playerCaughtBlocks=shortTunnelPlan?Math.min(2,sessionCount-1):Math.min(sessionCount,orderedCatchers.length*2),firstCount=Math.ceil(playerCaughtBlocks/2),secondCount=Math.floor(playerCaughtBlocks/2),nineSquareCount=sessionCount-playerCaughtBlocks;
    catcherTargets.push(...Array(firstCount).fill(true),...Array(nineSquareCount).fill(false),...Array(secondCount).fill(true));
   }else if(orderedCatchers.length===1){
    const playerCaughtBlocks=Math.min(2,sessionCount-1);
@@ -534,7 +534,7 @@
    if(!Number.isInteger(from)||!Number.isInteger(until)||from<0||until<0||from>BLOCK_COUNT||until>BLOCK_COUNT||from>until)errors.push(`${player?.name||'An attendee'} has invalid practice availability.`);
   });
   const availablePlayers=plan.players.filter(player=>(player?.availableFromBlock??0)<(player?.availableUntilBlock??BLOCK_COUNT));
-  const shortTunnelPlan=plan.durationMinutes===72&&availablePlayers.length===10&&availablePlayers.filter(p=>p.canPitch).length===3&&availablePlayers.filter(p=>p.canCatch).length===1;
+  const shortTunnelPlan=plan.durationMinutes===72&&availablePlayers.length===10;
   if(availablePlayers.length<2)errors.push('Practice must have at least two available players.');
   Object.entries(plan?.schedule||{}).forEach(([name,entries])=>{
    if(!Array.isArray(entries)){errors.push(`${name} has an invalid schedule.`);return}
