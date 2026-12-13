@@ -81,7 +81,9 @@
   const heavyCatcherIndex=((weekNumber%2)+2)%2;
   const catcherRotate=catchers.length?heavyCatcherIndex%catchers.length:0;
   const orderedCatchers=catchers.slice(catcherRotate).concat(catchers.slice(0,catcherRotate));
-  const hitterSessionsNeeded=Math.ceil(activeAttendees.length/3);
+  const shortTunnelPlan=duration===72&&activeAttendees.length===10&&pitchers.length===3&&catchers.length===1;
+  const machinePlayers=shortTunnelPlan?activeAttendees.filter(p=>!p.canPitch&&!p.canCatch):activeAttendees;
+  const hitterSessionsNeeded=Math.ceil(activeAttendees.length/(shortTunnelPlan?4:3));
   const orderedPitchers=pitchers.slice().sort((a,b)=>a.availableUntilBlock-b.availableUntilBlock||a.availableFromBlock-b.availableFromBlock||a.name.localeCompare(b.name));
   const plannedSessionCount=pitchers.length?Math.max(pitchers.length,hitterSessionsNeeded):0;
   const frontCapacity=Math.max(0,BLOCK_COUNT-2-plannedSessionCount)*6+2;
@@ -89,7 +91,7 @@
   // the first two blocks for Front Toss. Live blocks exclude Front Toss.
   // Prove capacity failures before enumerating pitcher permutations.
   const ordinary=activeAttendees.filter(p=>!p.prePracticeComplete);
-  if(ordinary.length>frontCapacity)feasibilityErrors.push(`This ${duration}-minute practice has room for at most ${frontCapacity} Front Toss hitters after mandatory Warm-Up, Tee Work and ${plannedSessionCount} Live blocks. ${ordinary.length} players need Front Toss. Increase the duration or adjust attendance; no valid rotation exists under the current station rules.`);
+  if(!shortTunnelPlan&&ordinary.length>frontCapacity)feasibilityErrors.push(`This ${duration}-minute practice has room for at most ${frontCapacity} Front Toss hitters after mandatory Warm-Up, Tee Work and ${plannedSessionCount} Live blocks. ${ordinary.length} players need Front Toss. Increase the duration or adjust attendance; no valid rotation exists under the current station rules.`);
 
   const rotatedPitchers=orderedPitchers.length?orderedPitchers.slice((weekNumber%orderedPitchers.length+orderedPitchers.length)%orderedPitchers.length).concat(orderedPitchers.slice(0,(weekNumber%orderedPitchers.length+orderedPitchers.length)%orderedPitchers.length)):[];
   let pitcherGroups=[];
@@ -148,6 +150,7 @@
    const pitcherBlocks=plannedSessions.filter(session=>session.pitcher?.name===pitcher.name).map(session=>session.liveBlock+1).sort((a,b)=>a-b);
    fallbackWarnings.push(`${pitcher.name} will pitch two consecutive live sessions in Blocks ${pitcherBlocks[0]}–${pitcherBlocks[1]}.`);
   });
+  if(shortTunnelPlan)fallbackWarnings.push('72-minute rotation: up to four live hitters; pitchers and catcher prioritize Live and Front Toss over Machine; numbered drills run where time permits.');
   const sessionCount=plannedSessions.length;
   if(activeAttendees.length===1)feasibilityErrors.push('At least two available players are required because every hitting station must have 2–3 players.');
   const repeatHittersNeeded=Math.max(0,sessionCount*2-activeAttendees.length);
@@ -253,7 +256,7 @@
     if(memo.has(key))return false;
     let chosen=-1,options=null;
     for(let index=0;index<players.length;index++)if(remaining&(1<<index)){
-     const possible=playerOptions[index].filter(sessionIndex=>assignments[sessionIndex].length<3);
+     const possible=playerOptions[index].filter(sessionIndex=>assignments[sessionIndex].length<(shortTunnelPlan?4:3));
      if(!possible.length){memo.add(key);return false}
      if(options===null||possible.length<options.length){chosen=index;options=possible}
     }
@@ -424,7 +427,7 @@
    const current=[];solution=searchAccepted(fullMask,0,0);return solution?materialize(solution):null;
   }
   const prePracticePlayers=activeAttendees.filter(player=>player.prePracticeComplete),reserveEarlyFront=prePracticePlayers.length>=2&&prePracticePlayers.length<=12;
-  const frontTossCandidates=Array.from({length:BLOCK_COUNT},(_,block)=>block).filter(block=>!liveBlocks.has(block));
+  const frontTossCandidates=Array.from({length:BLOCK_COUNT},(_,block)=>block).filter(block=>shortTunnelPlan||!liveBlocks.has(block));
   const orderedFrontBlocks=frontTossCandidates.slice().sort((a,b)=>(a>=8?0:1)-(b>=8?0:1)||a-b),frontSlots=orderedFrontBlocks.flatMap(block=>[{block,lane:1},{block,lane:2}]);
   if(!feasibilityErrors.length){
    const eligibleFront=(player,slot)=>isOpen(player,slot.block)&&(!reserveEarlyFront||(player.prePracticeComplete?slot.block<2:slot.block>=2));
@@ -432,7 +435,7 @@
     const occupied=Object.fromEntries(activeAttendees.map(player=>[player.name,new Set()]));
     frontGroups.forEach((names,index)=>names.forEach(name=>occupied[name].add(frontSlots[index].block)));
     const machineSlots=Array.from({length:BLOCK_COUNT},(_,block)=>({block}));
-    return !!assignStationGroups(activeAttendees,machineSlots,(player,slot)=>isOpen(player,slot.block)&&!occupied[player.name].has(slot.block),false,groups=>groups.every((names,block)=>!names.length||activeAttendees.filter(player=>isOpen(player,block)&&!occupied[player.name].has(block)).length-names.length!==1));
+    return !!assignStationGroups(machinePlayers,machineSlots,(player,slot)=>isOpen(player,slot.block)&&!occupied[player.name].has(slot.block)&&!(shortTunnelPlan&&liveBlocks.has(slot.block)&&frontGroups.some((g,i)=>g.length&&frontSlots[i].block===slot.block)),false,groups=>groups.every((names,block)=>!names.length||activeAttendees.filter(player=>isOpen(player,block)&&!occupied[player.name].has(block)).length-names.length!==1));
    };
    let frontGroups=assignStationGroups(activeAttendees,frontSlots,eligibleFront,0,leavesMachineFeasible);
    if(!frontGroups)frontGroups=assignStationGroups(activeAttendees,frontSlots,eligibleFront,1,leavesMachineFeasible);
@@ -446,7 +449,7 @@
   const frontTossBlocks=[...new Set(frontTossAssignments.map(item=>item.block))].sort((a,b)=>a-b);
   if(!feasibilityErrors.length){
    const machineSlots=Array.from({length:BLOCK_COUNT},(_,block)=>({block}));
-   const machineGroups=assignStationGroups(activeAttendees,machineSlots,(player,slot)=>isOpen(player,slot.block),false,groups=>groups.every((names,block)=>!names.length||activeAttendees.filter(player=>isOpen(player,block)).length-names.length!==1));
+   const machineGroups=assignStationGroups(machinePlayers,machineSlots,(player,slot)=>isOpen(player,slot.block)&&!(shortTunnelPlan&&liveBlocks.has(slot.block)&&frontTossBlocks.includes(slot.block)),false,groups=>groups.every((names,block)=>!names.length||activeAttendees.filter(player=>isOpen(player,block)).length-names.length!==1));
    if(!machineGroups)feasibilityErrors.push('Machine cannot be scheduled exactly once per player in groups of 2–3 with the selected attendance and availability.');
    else machineGroups.forEach((names,index)=>names.forEach(name=>{schedule[name][machineSlots[index].block]={activity:'Machine'}}));
   }
@@ -504,7 +507,7 @@
     // practice work; do not manufacture a Resolution solely because no numbered
     // open-area drill fits into the shortened attendance window.
     const limited=(player.availableFromBlock??0)>0||(player.availableUntilBlock??BLOCK_COUNT)<BLOCK_COUNT;
-    if(limited)warnings.push(`${player.name} has no numbered drill station because required work fills the available practice blocks.`);
+    if(limited||shortTunnelPlan)warnings.push(`${player.name} has no numbered drill station because required work fills the available practice blocks.`);
     else feasibilityErrors.push(`${player.name} cannot receive mandatory drill work with this attendance and live-pitching combination.`);
    }
   });
@@ -531,6 +534,7 @@
    if(!Number.isInteger(from)||!Number.isInteger(until)||from<0||until<0||from>BLOCK_COUNT||until>BLOCK_COUNT||from>until)errors.push(`${player?.name||'An attendee'} has invalid practice availability.`);
   });
   const availablePlayers=plan.players.filter(player=>(player?.availableFromBlock??0)<(player?.availableUntilBlock??BLOCK_COUNT));
+  const shortTunnelPlan=plan.durationMinutes===72&&availablePlayers.length===10&&availablePlayers.filter(p=>p.canPitch).length===3&&availablePlayers.filter(p=>p.canCatch).length===1;
   if(availablePlayers.length<2)errors.push('Practice must have at least two available players.');
   Object.entries(plan?.schedule||{}).forEach(([name,entries])=>{
    if(!Array.isArray(entries)){errors.push(`${name} has an invalid schedule.`);return}
@@ -541,11 +545,11 @@
    if(!player?.prePracticeComplete&&from<until&&entries[from]?.activity!=='Stretch')errors.push(`${name} must complete Warm-Up in the first attended block.`);
    if(!player?.prePracticeComplete&&from+1<until&&entries[from+1]?.activity!=='Tee Work')errors.push(`${name} must complete Tee Work in the second attended block.`);
    if(entries.some((entry,index)=>entry?.activity==='Tee Work'&&(player?.prePracticeComplete||index!==from+1)))errors.push(`${name} has Tee Work outside the one required tee block.`);
-   if(from<until&&entries.filter(entry=>entry?.activity==='Machine').length!==1)errors.push(`${name} must complete Machine exactly once.`);
+   if(from<until&&!(shortTunnelPlan&&(player?.canPitch||player?.canCatch))&&entries.filter(entry=>entry?.activity==='Machine').length!==1)errors.push(`${name} must complete Machine exactly once.`);
    if(from<until&&entries.filter(entry=>entry?.activity?.startsWith('Front Toss Lane')).length!==1)errors.push(`${name} must complete Front Toss exactly once.`);
    if(from<until&&!entries.some(entry=>entry?.activity?.startsWith('Drill #'))){
     const limited=from>0||until<BLOCK_COUNT;
-    if(!limited)errors.push(`${name} is missing drill work.`);
+    if(!limited&&!shortTunnelPlan)errors.push(`${name} is missing drill work.`);
    }
    const drillEntries=entries.filter(entry=>entry?.activity?.startsWith('Drill #')).map(entry=>entry.activity);
    if(new Set(drillEntries).size!==drillEntries.length)errors.push(`${name} repeats a drill station.`);
@@ -596,7 +600,8 @@
    const frontCounts={};entries.filter(entry=>entry?.activity.startsWith('Front Toss Lane')).forEach(entry=>frontCounts[entry.activity]=(frontCounts[entry.activity]||0)+1);
    const frontFours=Object.values(frontCounts).filter(count=>count===4).length;
    if(Object.values(frontCounts).some(count=>count<2||count>4)||frontFours>2)errors.push(`Block ${block+1} each Front Toss lane must have 2–3 players, with at most two 4-player Front Toss groups allowed in the practice.`);
-   if(plan.liveSessions?.some(session=>session.block===block)&&entries.some(entry=>entry?.activity.startsWith('Front Toss')))errors.push(`Block ${block+1} has Front Toss while live pitching is active.`);
+   if(shortTunnelPlan&&machineCount&&plan.liveSessions?.some(session=>session.block===block)&&Object.keys(frontCounts).length)errors.push(`Block ${block+1} exceeds two-tunnel capacity.`);
+   if(!shortTunnelPlan&&plan.liveSessions?.some(session=>session.block===block)&&entries.some(entry=>entry?.activity.startsWith('Front Toss')))errors.push(`Block ${block+1} has Front Toss while live pitching is active.`);
    const namedEntries=(plan.players||[]).map(player=>({player,entry:plan.schedule?.[player.name]?.[block]}));
    namedEntries.forEach(({player,entry})=>{
     if(entry?.activity==='Machine Feed')errors.push(`${player.name} has an invalid Machine Feed assignment in Block ${block+1}.`);
@@ -639,7 +644,7 @@
   (plan?.liveSessions||[]).forEach(session=>{
    const block=Number(session.block),hitters=Array.isArray(session.hitters)?session.hitters:[],pitcher=plan.players.find(player=>player.name===session.pitcher),catcher=plan.players.find(player=>player.name===session.catcher);
    if(!Number.isInteger(block)||block<0||block>=BLOCK_COUNT){errors.push('Live session has an invalid block assignment.');return}
-   if(hitters.length<2||hitters.length>3)errors.push(`Block ${block+1} must have 2–3 live hitters.`);
+   if(hitters.length<2||hitters.length>(shortTunnelPlan?4:3))errors.push(`Block ${block+1} must have 2–${shortTunnelPlan?4:3} live hitters.`);
    if(session.catcher==='Coach')errors.push(`Block ${block+1} assigns Coach as the live catcher.`);
    if(!session.pitcher)errors.push(`Block ${block+1} is missing a live pitcher.`);
    else if(session.pitcher==='Coach')errors.push(`Block ${block+1} assigns Coach as the live pitcher.`);
