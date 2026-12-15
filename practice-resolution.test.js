@@ -1,5 +1,6 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
+const vm=require('node:vm');
 const source=fs.readFileSync('./app.js','utf8');
 const productionSource=fs.readFileSync('./app-coach-rebels-portals-v10.js','utf8');
 function has(fragment,message){assert.ok(source.includes(fragment),message)}
@@ -46,5 +47,26 @@ assert.ok(!productionSource.includes("availableCatchers.forEach(player=>candidat
 assert.ok(productionSource.includes("if(r.catchers.length||r.combinedCatchers.length)return false"),'deployed coach bundle must reject persisted catcher opt-outs');
 assert.ok(productionSource.includes("unauthorized-catcher-choice"),'deployed coach transaction seal must reject catcher changes');
 assert.ok(productionSource.includes("Math.floor(duration/12)"),'deployed coach availability must use equal-duration blocks');
+
+// Execute the deployed availability calculator across every supported duration.
+// Full attendance must span every equal block; one-minute late/early edges must
+// round inward rather than assigning a partially available block.
+const availabilityStart=productionSource.indexOf('function practiceAvailability(');
+const availabilityEnd=productionSource.indexOf('function practicePlayerModel(',availabilityStart);
+assert.ok(availabilityStart>=0&&availabilityEnd>availabilityStart,'deployed bundle must expose its practice availability calculator');
+const availabilityContext={
+ practiceTimeMinutes(value){const match=String(value||'').match(/^(\\d{2}):(\\d{2})$/);return match?Number(match[1])*60+Number(match[2]):null},
+ practiceEndValue(start,duration){const base=this.practiceTimeMinutes(start);if(base===null)return'';const total=(base+Number(duration))%1440;return String(Math.floor(total/60)).padStart(2,'0')+':'+String(total%60).padStart(2,'0')}
+};
+vm.runInNewContext(productionSource.slice(availabilityStart,availabilityEnd),availabilityContext);
+for(let duration=60;duration<=180;duration++){
+ const blocks=Math.floor(duration/12),end=availabilityContext.practiceEndValue('18:00',duration);
+ const full=availabilityContext.practiceAvailability('18:00',duration,'18:00',end);
+ assert.deepEqual({...full},{availableFromBlock:0,availableUntilBlock:blocks},`deployed availability duration ${duration} must span all equal blocks`);
+ const late=availabilityContext.practiceAvailability('18:00',duration,'18:01',end);
+ assert.equal(late.availableFromBlock,1,`duration ${duration} must round late arrivals inward`);
+ const early=availabilityContext.practiceAvailability('18:00',duration,'18:00',availabilityContext.practiceEndValue('18:00',duration-1));
+ assert.equal(early.availableUntilBlock,blocks-1,`duration ${duration} must round early departures inward`);
+}
 
 console.log('Practice Resolution production contracts passed.');
