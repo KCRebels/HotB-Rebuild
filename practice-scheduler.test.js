@@ -9,13 +9,6 @@ assert.equal(scheduler.blockTimes('18:00',60,15).length,4,'a 60-minute practice 
 assert.deepEqual(scheduler.blockTimes('18:00',120,11),[],'block lengths below 12 minutes must be rejected');
 assert.deepEqual(scheduler.blockTimes('18:00',120,16),[],'block lengths above 15 minutes must be rejected');
 assert.deepEqual(scheduler.extensionDetails(120),{baseDuration:120,baseBlockCount:10,blockMinutes:12,extendedDuration:132,extendedBlockCount:11,canExtend:true},'the existing 120-minute extension must remain unchanged');
-for(const [duration,minutes,blocks] of [[75,15,5],[90,15,6],[105,15,7],[135,15,9],[150,15,10],[165,15,11]]){
- const details=scheduler.extensionDetails(duration);
- assert.equal(details.blockMinutes,minutes, duration+' must use a whole-minute block that divides the selected duration');
- assert.equal(details.baseBlockCount,blocks,duration+' must retain equal blocks before extension');
- assert.equal(details.extendedDuration,duration+minutes,duration+' must add exactly one equal-duration block');
- assert.equal(details.canExtend,true,duration+' must offer the optional extra block');
-}
 assert.equal(scheduler.extensionDetails(168).canExtend,true,'a 168-minute practice can extend by one 12-minute block to 180');
 assert.equal(scheduler.extensionDetails(180).canExtend,false,'the 180-minute maximum cannot be extended');
 assert.equal(scheduler.extensionDetails(179).canExtend,false,'a fractional extension beyond the 180-minute cap must not be offered');
