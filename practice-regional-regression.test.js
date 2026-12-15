@@ -87,8 +87,8 @@ for(let di=0;di<selectable.length;di++){
    if(p.availableFromBlock>0)assert.equal(row[0].activity,'Not Present','late arrivals must not be scheduled before arrival');
    if(p.availableUntilBlock<blocks)assert.equal(row[blocks-1].activity,'Not Present','early departures must not be scheduled after departure');
    if(p.prePracticeComplete)assert.ok(row.every(x=>x?.activity!=='Stretch'&&x?.activity!=='Tee Work'),'completed pre-practice work must not be repeated');
-   if(!p.canPitch)assert.ok(row.every(x=>x.activity!=='Pitch Live'&&x.activity!=='Pitch Warm-Up'),'Hitting Only players must not pitch or warm up');
-   if(!p.canCatch)assert.ok(row.every(x=>x.activity!=='Catch Live'&&x.activity!=='Catch Warm-Up'),'non-catchers must not be assigned catching');
+   if(!p.canPitch)assert.ok(row.every(x=>x?.activity!=='Pitch Live'&&x?.activity!=='Pitch Warm-Up'),'Hitting Only players must not pitch or warm up');
+   if(!p.canCatch)assert.ok(row.every(x=>x?.activity!=='Catch Live'&&x?.activity!=='Catch Warm-Up'),'non-catchers must not be assigned catching');
   }
   exhaustiveCases++;
  }
