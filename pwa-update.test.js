@@ -20,7 +20,7 @@ assert.match(worker,/cache\.match\(new Request\(new URL\(OFFLINE_SHELL,\s*self\.
 assert.match(worker,/self\.skipWaiting\(\)/,'new workers must activate without remaining stuck waiting');
 assert.match(worker,/self\.clients\.claim\(\)/,'new workers must take control of open clients');
 assert.doesNotMatch(worker,/\blocalStorage\b|\bindexedDB\b|\bdeleteDatabase\b/,'service-worker executable source must not access or delete application data stores');
-assert.match(client,/service-worker-v621\.js/,'the installed app must register the new worker generation');
+assert.match(client,/service-worker-v622\.js/,'the installed app must register the new worker generation');
 assert.match(activeWorker,/hotb-app-2026\.12\.15\.multi-block-extension/,'the active worker cache must match the running app build');
 assert.match(client,/updateViaCache:\s*'none'/,'the service-worker script must bypass the HTTP cache during update checks');
 assert.match(client,/await r\.update\(\)/,'the app must explicitly check for updates');
