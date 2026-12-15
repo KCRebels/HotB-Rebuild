@@ -1,6 +1,7 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
-const source=fs.readFileSync('./app-coach-rebels-portals-v10.js','utf8');
+const source=fs.readFileSync('./app.js','utf8');
+const productionSource=fs.readFileSync('./app-coach-rebels-portals-v10.js','utf8');
 function has(fragment,message){assert.ok(source.includes(fragment),message)}
 
 // Current Practice Resolution architecture contracts. These intentionally verify
@@ -40,5 +41,10 @@ has("unauthorized-catcher-choice","the transaction seal must reject unauthorized
 assert.ok(!source.includes("label:'Not Catching: '+player.name"),'unapproved Not Catching candidates must not enter verification');
 has("window.HotBPracticeScheduler.validate(plan)","Practice Resolution choices must pass the full validator");
 has("modal='practiceResolution'","failed scheduler result must open Practice Resolution");
+
+assert.ok(!productionSource.includes("availableCatchers.forEach(player=>candidateQueue.push({kind:'catcher'"),'deployed coach bundle must not offer Not Catching resolutions');
+assert.ok(productionSource.includes("if(r.catchers.length||r.combinedCatchers.length)return false"),'deployed coach bundle must reject persisted catcher opt-outs');
+assert.ok(productionSource.includes("unauthorized-catcher-choice"),'deployed coach transaction seal must reject catcher changes');
+assert.ok(productionSource.includes("Math.floor(duration/12)"),'deployed coach availability must use equal-duration blocks');
 
 console.log('Practice Resolution production contracts passed.');
