@@ -717,5 +717,122 @@
   Object.entries(pitcherBlockCounts).forEach(([name,count])=>{if(count>2)errors.push(`${name} exceeds the two-block live pitching limit.`)});
   return [...new Set(errors)];
  }
- return {BLOCK_COUNT:DEFAULT_BLOCK_COUNT,DEFAULT_BLOCK_COUNT,MAX_BLOCK_COUNT,BLOCK_MINUTES,validDuration,blockTimes,buildSchedule,validate};
+
+ // Lickel rules: equal whole-minute blocks, optional Live, legal stations only.
+ function rotationMinutes(duration){return [12,13,14,15].find(n=>duration%n===0)||0}
+ function lickelBuild(input,start='18:00',duration=120,opts={}){
+  duration=Number(duration);const minutes=rotationMinutes(duration),B=minutes?duration/minutes:0;
+  const players=(input||[]).map(p=>({...p,canPitch:!!p.isPitcher&&p.canPitch!==false,canCatch:!!p.isCatcher&&p.canCatch!==false,requiresPitchWarmup:!!p.isPitcher&&p.canPitch!==false&&p.requiresPitchWarmup!==false,availableFromBlock:0,availableUntilBlock:B,prePracticeComplete:!!p.prePracticeComplete}));
+  const names=players.map(p=>p.name),N=names.length,errors=[];
+  if(!Number.isInteger(duration)||duration<60||duration>180||!minutes)errors.push('Choose a duration divisible into equal 12–15 minute blocks.');
+  if(N<8)errors.push('At least eight players are required.');
+  if(names.some(n=>!n||!String(n).trim())||new Set(names).size!==N)errors.push('Every player must have a unique name.');
+  const times=minutes?equalTimes(start,duration):[],pitchers=players.filter(p=>p.canPitch),catchers=players.filter(p=>p.canCatch);
+  const empty=()=>({rulesVersion:'lickel-dec14',attendance:N,players,startTime:start,durationMinutes:duration,blockMinutes:minutes,times,schedule:{},blocks:[],liveSessions:[],liveHitterRepeats:[],pitcherRepeats:[],fallbackWarnings:[],frontTossBlocks:[],frontTossAssignments:[],drillStations:0,catcherLoads:[],warnings:[],feasibilityErrors:errors});
+  if(errors.length)return empty();
+  const P=pitchers.length, maxPitch=P===1?3:2, eligible=N-(P===1?1:0);
+  const index=new Map(names.map((n,i)=>[n,i])), pids=pitchers.map(p=>index.get(p.name)), cids=catchers.map(p=>index.get(p.name));
+  const warm=p=>players[p].requiresPitchWarmup;
+  const row=()=>Array(N).fill(null);
+  const act=(activity,partner)=>partner?{activity,partner}:{activity};
+  const count=(a,k)=>a.filter(x=>x?.activity===k).length;
+  let best=null,bestScore=Infinity;
+  const groupSizes=n=>{if(n===0)return [];if(n===1)return null;const g=[];while(n>4){g.push(3);n-=3}if(n===4)g.push(2,2);else g.push(n);return g};
+  // Deterministic finite search over live loads, warm-up locations and tunnel layouts.
+  // Station assignments use scarcity-aware ordering and alternate cyclic tie-breaks.
+  function attempt(loads,first,reverse,seed,pattern,cap){
+   const grid=Array.from({length:B},row),sessions=[],warnings=[],loadsC=Array(N).fill(0),loadsW=Array(N).fill(0);
+   for(let i=0;i<N;i++)if(!players[i].prePracticeComplete){grid[0][i]=act('Stretch');grid[1][i]=act('Tee Work')}
+   let at=first;const sequence=reverse?pids.slice().reverse():pids.slice();
+   for(const p of sequence){const l=loads[pids.indexOf(p)];for(let j=0;j<l;j++){if(at>=B||grid[at][p])return;grid[at][p]=act('Pitch Live');sessions.push({block:at,pitcher:names[p],catcher:'9Square',hitters:[]});at++}}
+   for(const p of sequence){if(!warm(p))continue;const b=sessions.find(x=>x.pitcher===names[p]).block;let placed=false;
+    for(const w of [b-1,b-2]){if(w<2||grid[w][p])continue;const c=cids.filter(c=>c!==p&&!grid[w][c]&&loadsW[c]<1).sort((a,b)=>loadsW[a]-loadsW[b])[0];if(c!==undefined){grid[w][p]=act('Pitch Warm-Up',names[c]);grid[w][c]=act('Catch Warm-Up',names[p]);loadsW[c]++;placed=true;break}}
+    if(!placed)for(const w of [b-1,b-2]){if(w<2||grid[w][p])continue;const existing=grid[w].filter(x=>x?.activity==='Pitch Warm-Up');const live=sessions.find(x=>x.block===w);const coach=!existing.some(x=>x.partner==='Coach');const squares=existing.filter(x=>x.partner==='9Square').length+(live&&live.catcher==='9Square'?1:0);if(!coach&&squares>=2)continue;grid[w][p]=act('Pitch Warm-Up',coach?'Coach':'9Square');placed=true;break}
+    if(!placed)return;
+   }
+   for(const x of sessions){const p=index.get(x.pitcher),b=x.block;const c=cids.filter(c=>c!==p&&!grid[b][c]&&loadsC[c]<2).sort((a,b)=>loadsC[a]-loadsC[b]||((a+seed)%N)-((b+seed)%N))[0];if(c!==undefined){x.catcher=names[c];grid[b][c]=act('Catch Live',x.pitcher);loadsC[c]++}grid[b][p].partner=x.catcher}
+   const h=Array(N).fill(0),m=Array(N).fill(0),f=Array(N).fill(0),d=Array(N).fill(0);
+   const tie=i=>(i+seed)%N;
+   const free=b=>names.map((_,i)=>i).filter(i=>!grid[b][i]);
+   const future=(i,b)=>grid.slice(b+1).filter(r=>!r[i]).length;
+   const choose=(b,k,counters,other,limit)=>{const pool=free(b).filter(i=>counters[i]<limit).sort((a,z)=>counters[a]-counters[z]||future(a,b)-future(z,b)||other[a]-other[z]||tie(a)-tie(z));return pool.slice(0,k)};
+   let fours=0,changes=0,last='',repeats=0;const front=[],config=[];
+   for(let b=0;b<B;b++){
+    const x=sessions.find(x=>x.block===b);
+    if(x){const pool=free(b).filter(i=>h[i]<2);const missing=pool.filter(i=>!h[i]).length;let k=Math.min(cap,Math.max(2,missing),pool.length);if(k<2)return;const chosen=choose(b,k,h,m,2);if(chosen.length<2)return;for(const i of chosen){grid[b][i]=act('Hit Live',x.pitcher);x.hitters.push(names[i]);h[i]++}if(k===4)fours++}
+    const open=free(b).length;if(!open){config.push('');continue}
+    // Choose actual station configuration, preserving the two physical tunnels.
+    // Front Toss uses tunnel 3; Live occupies tunnel 2 if Front Toss operates.
+    const candidates=[];
+    for(const M of [0,2,3,4])for(const F1 of [0,2,3,4])for(const F2 of [0,2,3,4]){
+     if(M>cap||F2&&!F1||x&&M&&(F1||F2))continue;
+     // A warm-up using a 9-square/coach/catcher needs a throwing lane; reserve
+     // an otherwise unused tunnel when Live is not running, or the second tunnel.
+     const W=grid[b].filter(e=>e?.activity==='Pitch Warm-Up').length;
+     if(W+(x?1:0)+(M?1:0)+(F1?1:0)>2)continue;
+     const total=M+F1+F2,rest=open-total;if(rest<0||rest===1||!groupSizes(rest))continue;
+     const mi=free(b).filter(i=>!m[i]).length,fi=free(b).filter(i=>!f[i]).length;
+     const rem=B-b-1,needM=m.filter(v=>!v).length,needF=f.filter(v=>!v).length;
+     const code=(M?'M':'')+(F1?'F':'')+(x?'L':'');
+     const weight=pattern%3===0?1:pattern%3===1?1.3:0.8;
+     const score= (Math.min(M,mi)*weight+Math.min(F1+F2,fi)*2)*(rem?10:25)
+      -Math.max(0,M-mi)*7-Math.max(0,F1+F2-fi)*7
+      -(M===4?2:0)-(F1===4?1:0)-(F2===4?1:0)
+      -(last&&last!==code?2:0)+(rest>=2?1:0)
+      -Math.max(0,needM-M-rem*4)*30-Math.max(0,needF-F1-F2-rem*8)*30;
+     candidates.push({M,F1,F2,score,code});
+    }
+    candidates.sort((a,z)=>z.score-a.score||a.M-z.M||a.F1-z.F1);
+    let selected=null;
+    for(const q of candidates){
+     const old=grid[b].slice(),mm=m.slice(),ff=f.slice();let ok=true;const fa=[];
+     const order=pattern%2?[['F',q.F1,1],['F',q.F2,2],['M',q.M,0]]:[['M',q.M,0],['F',q.F1,1],['F',q.F2,2]];
+     for(const [type,k,lane] of order){if(!k)continue;const counter=type==='M'?m:f,other=type==='M'?f:m;const chosen=choose(b,k,counter,other,2);if(chosen.length!==k){ok=false;break}for(const i of chosen){counter[i]++;grid[b][i]=act(type==='M'?'Machine':'Front Toss Lane '+lane);if(type==='F')fa.push({player:names[i],block:b,lane})}}
+     if(ok){selected=q;front.push(...fa);break}grid[b]=old;mm.forEach((v,i)=>m[i]=v);ff.forEach((v,i)=>f[i]=v);
+    }
+    if(!selected)return;
+    if(last&&selected.code!==last)changes++;if(selected.code)last=selected.code;config.push(selected.code);
+    fours+=Number(selected.M===4);
+    const remain=free(b).sort((a,z)=>d[a]-d[z]||tie(a)-tie(z));const sizes=groupSizes(remain.length);if(!sizes)return;
+    let cursor=0;const used=new Set();
+    for(const size of sizes){const members=remain.slice(cursor,cursor+size);cursor+=size;let id=1;const prior=i=>new Set(grid.slice(0,b).map(r=>r[i]?.activity));while(used.has(id)||members.some(i=>prior(i).has('Drill #'+id)))id++;used.add(id);for(const i of members){grid[b][i]=act('Drill #'+id);d[i]++}}
+   }
+   if(m.some(v=>!v)||f.some(v=>!v))return;
+   const missed=h.filter((v,i)=>!v&&!(P===1&&pids.includes(i))).length;
+   const noDrill=d.filter(v=>!v).length;
+   const score=(P?missed:0)*10000+noDrill*1000+loads.reduce((a,v)=>a+v-1,0)*20+fours*5+changes*3+m.reduce((a,v)=>a+Math.max(0,v-1),0)+f.reduce((a,v)=>a+Math.max(0,v-1),0);
+   if(score>=bestScore)return;bestScore=score;
+   if(P&&missed)warnings.push('No Live hitting opportunity: '+names.filter((_,i)=>!h[i]&&!(P===1&&pids.includes(i))).join(', '));
+   if(noDrill)warnings.push('No numbered drill: '+names.filter((_,i)=>!d[i]).join(', '));
+   const schedule=Object.fromEntries(names.map((n,i)=>[n,grid.map(r=>r[i])]));
+   const blocks=times.map((t,b)=>{const assignments={};names.forEach((n,i)=>{const e=grid[b][i],label=e.partner?e.activity+' — '+e.partner:e.activity;(assignments[label]||=[]).push(n)});return {...t,assignments}});
+   best={...empty(),schedule,blocks,liveSessions:sessions,liveHitterRepeats:names.filter((_,i)=>h[i]>1),pitcherRepeats:pids.filter((_,i)=>loads[i]>1).map(i=>names[i]),frontTossAssignments:front,frontTossBlocks:[...new Set(front.map(x=>x.block))],drillStations:Math.max(0,...grid.flat().map(e=>Number(e?.activity?.match(/^Drill #(\d+)$/)?.[1])||0)),catcherLoads:cids.map(i=>({name:names[i],liveBlocks:loadsC[i]})),warnings,fallbackWarnings:warnings.slice(),tunnelConfigurations:config};
+  }
+  const loadVectors=[];function gen(a){if(a.length===P){loadVectors.push(a);return}for(let k=1;k<=maxPitch;k++)gen([...a,k])}gen([]);
+  loadVectors.sort((a,b)=>{const sum=x=>x.reduce((n,k)=>n+k,0);return Math.abs(sum(a)-Math.max(P,Math.ceil(eligible/3)))-Math.abs(sum(b)-Math.max(P,Math.ceil(eligible/3)))||sum(a)-sum(b)});
+  for(const loads of loadVectors){const total=loads.reduce((a,b)=>a+b,0);for(let first=P?3:2;first<=Math.max(2,B-total);first++){if(P&&first+total>B)continue;for(const cap of [3,4])for(const reverse of [false,true])for(let seed=0;seed<N;seed++)for(let pattern=0;pattern<3;pattern++){attempt(loads,first,reverse,seed,pattern,cap);if(bestScore===0)return best}if(!P)break}}
+  if(best)return best;
+  errors.push('No valid rotation found with the selected attendance, duration and legal station capacities. Change setup or approve an additional block.');return empty();
+ }
+ function equalTimes(start='18:00',duration=120){const m=rotationMinutes(Number(duration));if(!m)return [];const [h,n]=start.split(':').map(Number),base=h*60+n;const label=v=>{v=(v+1440)%1440;const h=Math.floor(v/60);return (h%12||12)+':'+String(v%60).padStart(2,'0')+(h<12?'a':'p')};return Array.from({length:duration/m},(_,i)=>({block:i+1,start:label(base+i*m),end:label(base+(i+1)*m)}))}
+ function lickelValidate(plan){
+  const e=[],players=plan.players||[],names=players.map(p=>p.name),B=plan.times?.length||0,S=plan.schedule||{},sessions=plan.liveSessions||[],P=players.filter(p=>p.canPitch);
+  if(players.length<8||new Set(names).size!==names.length||names.some(n=>!n))e.push('Invalid attendance.');
+  if(![12,13,14,15].includes(plan.blockMinutes)||B*plan.blockMinutes!==plan.durationMinutes||JSON.stringify(plan.times)!==JSON.stringify(equalTimes(plan.startTime,plan.durationMinutes)))e.push('Unequal or invalid blocks.');
+  for(const p of players){const a=S[p.name]||[];if(a.length!==B||a.some(x=>!x?.activity))e.push(p.name+': incomplete schedule.');if(!p.prePracticeComplete&&(a[0]?.activity!=='Stretch'||a[1]?.activity!=='Tee Work'))e.push(p.name+': missing opening work.');for(const k of ['Stretch','Tee Work'])if(a.filter(x=>x?.activity===k).length>1)e.push(p.name+': repeated opening work.');if(!a.some(x=>x?.activity==='Machine')||!a.some(x=>x?.activity?.startsWith('Front Toss Lane')))e.push(p.name+': missing Machine or Front Toss.');
+   const live=a.map((x,i)=>x?.activity==='Pitch Live'?i:-1).filter(i=>i>=0);if(p.canPitch?(!live.length||live.length>(P.length===1?3:2)||live.some((b,i)=>i&&b!==live[i-1]+1)):live.length)e.push(p.name+': invalid pitching load.');
+   if(p.requiresPitchWarmup&&live.length&&!a.slice(Math.max(0,live[0]-2),live[0]).some(x=>x?.activity==='Pitch Warm-Up'))e.push(p.name+': missing pitching warm-up.');
+   if(!p.canCatch&&a.some(x=>x?.activity==='Catch Live'||x?.activity==='Catch Warm-Up'))e.push(p.name+': ineligible catching.');
+   if(a.filter(x=>x?.activity==='Catch Live').length>2||a.filter(x=>x?.activity==='Catch Warm-Up').length>1)e.push(p.name+': excessive catching.');
+  }
+  for(let b=0;b<B;b++){const groups={},rows=names.map(n=>S[n]?.[b]);for(const x of rows){const k=x?.activity;if(!k)continue;if(!/^(Stretch|Tee Work|Machine|Front Toss Lane [12]|Drill #[1-9]\d*|Pitch Live|Catch Live|Hit Live|Pitch Warm-Up|Catch Warm-Up)$/.test(k))e.push('Invalid station: '+k);groups[k]=(groups[k]||0)+1}
+   for(const [k,n] of Object.entries(groups))if(/^(Machine|Front Toss Lane|Drill #)/.test(k)&&(n<2||n>4))e.push('Invalid group '+k+' in block '+(b+1));
+   const live=sessions.filter(x=>x.block===b);if(live.length>1)e.push('Multiple Live sessions.');if((groups['Pitch Warm-Up']||0)+live.length+Number(!!groups.Machine)+Number(!!(groups['Front Toss Lane 1']||groups['Front Toss Lane 2']))>2)e.push('Tunnel capacity exceeded.');
+   if(rows.filter(x=>x?.activity==='Pitch Warm-Up'&&x.partner==='Coach').length>1||rows.filter(x=>x?.activity==='Pitch Warm-Up'&&x.partner==='9Square').length+live.filter(x=>x.catcher==='9Square').length>2)e.push('Warm-up equipment capacity exceeded.');
+   for(const x of live){const roles=[x.pitcher,...(x.catcher==='9Square'?[]:[x.catcher]),...x.hitters];if(new Set(roles).size!==roles.length||roles.some(n=>!names.includes(n))||x.hitters.length<2||x.hitters.length>4||S[x.pitcher]?.[b]?.activity!=='Pitch Live'||x.catcher!=='9Square'&&S[x.catcher]?.[b]?.activity!=='Catch Live'||x.hitters.some(n=>S[n]?.[b]?.activity!=='Hit Live'))e.push('Invalid Live roles in block '+(b+1));}
+   for(const n of names){const x=S[n]?.[b];if(x?.activity==='Pitch Warm-Up'&&!['Coach','9Square'].includes(x.partner)&&(S[x.partner]?.[b]?.activity!=='Catch Warm-Up'||S[x.partner]?.[b]?.partner!==n))e.push('Warm-up partner mismatch.');if(['Pitch Live','Catch Live','Hit Live'].includes(x?.activity)&&!live.some(l=>x.activity==='Pitch Live'?l.pitcher===n:x.activity==='Catch Live'?l.catcher===n:l.hitters.includes(n)))e.push('Unmatched Live role.')}
+  }return [...new Set(e)];
+ }
+
+ return {BLOCK_COUNT:DEFAULT_BLOCK_COUNT,DEFAULT_BLOCK_COUNT,MAX_BLOCK_COUNT,BLOCK_MINUTES,validDuration,blockTimes,buildSchedule,validate,rotationMinutes,equalTimes,lickelBuild,lickelValidate};
 });
