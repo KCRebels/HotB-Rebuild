@@ -5,6 +5,14 @@ const fullPlayer={name:'Full Player',isPitcher:true,canPitch:true,requiresPitchW
 const latePlayer={name:'Late Player',isCatcher:true,canCatch:true,availableFromBlock:3,availableUntilBlock:10};
 const plan=scheduler.buildSchedule([fullPlayer,latePlayer],'18:00',120);
 
+assert.equal(scheduler.blockTimes('18:00',60,15).length,4,'a 60-minute practice may use four equal 15-minute blocks');
+assert.deepEqual(scheduler.blockTimes('18:00',120,11),[],'block lengths below 12 minutes must be rejected');
+assert.deepEqual(scheduler.blockTimes('18:00',120,16),[],'block lengths above 15 minutes must be rejected');
+const invalidGrid=scheduler.buildSchedule(scenario(9,4,1),'18:00',120,{blockMinutes:11});
+assert.ok(invalidGrid.feasibilityErrors.some(error=>error.includes('4–15 equal blocks of 12–15 minutes')),'an invalid explicit grid must fail with a precise feasibility error');
+assert.ok(scheduler.validate(invalidGrid).length,'the independent validator must reject a malformed explicit grid');
+
+
 // Exhaust every supported duration's equal-block grid. The grid may use
 // fractional-minute blocks, but every block must have the same duration and
 // remain within the approved 12–15 minute interval.
