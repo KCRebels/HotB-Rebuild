@@ -20,7 +20,7 @@ assert.match(worker,/self\.skipWaiting\(\)/,'new workers must activate without r
 assert.match(worker,/self\.clients\.claim\(\)/,'new workers must take control of open clients');
 assert.doesNotMatch(worker,/\blocalStorage\b|\bindexedDB\b|\bdeleteDatabase\b/,'service-worker executable source must not access or delete application data stores');
 assert.match(client,/updateViaCache:\s*'none'/,'the service-worker script must bypass the HTTP cache during update checks');
-assert.match(client,/registration\.update\(\)/,'the app must explicitly check for updates');
+assert.match(client,/await r\.update\(\)/,'the app must explicitly check for updates');
 assert.match(client,/visibilitychange/,'resumed Home Screen apps must check for updates');
 assert.match(client,/New HotB version available/,'an in-app update notice must be available');
 assert.match(client,/UPDATE NOW/,'the update notice must provide a reload action');
