@@ -7,11 +7,14 @@
  const preferredBlockMinutes=value=>{const duration=Number(value);if(!Number.isInteger(duration)||duration<60||duration>180)return 0;for(let minutes=12;minutes<=15;minutes++){const count=duration/minutes;if(Number.isInteger(count)&&count>=4&&count<=MAX_BLOCK_COUNT)return minutes}return 0};
  const supportedDurations=()=>Array.from({length:121},(_,index)=>60+index).filter(duration=>preferredBlockMinutes(duration)>0);
  const validDuration=value=>{const duration=Number(value);return preferredBlockMinutes(duration)?duration:120};
- const extensionDetails=value=>{
+ const extensionDetails=(value,requiredBlockCount=null)=>{
   const duration=Number(value),blockMinutes=preferredBlockMinutes(duration);
   if(!blockMinutes)return null;
-  const blockCount=duration/blockMinutes,extendedDuration=duration+blockMinutes;
-  return {baseDuration:duration,baseBlockCount:blockCount,blockMinutes,extendedDuration,extendedBlockCount:blockCount+1,canExtend:blockCount<MAX_BLOCK_COUNT&&extendedDuration<=180};
+  const blockCount=duration/blockMinutes;
+  const targetCount=requiredBlockCount===null?blockCount+1:Number(requiredBlockCount);
+  const extendedBlockCount=Math.max(blockCount+1,Math.ceil(targetCount));
+  const extendedDuration=extendedBlockCount*blockMinutes;
+  return {baseDuration:duration,baseBlockCount:blockCount,blockMinutes,extendedDuration,extendedBlockCount,canExtend:extendedBlockCount<=MAX_BLOCK_COUNT&&extendedDuration<=180};
  };
  const fixedActivities=['Stretch','Tee Work'];
  const pad=value=>String(value).padStart(2,'0');
