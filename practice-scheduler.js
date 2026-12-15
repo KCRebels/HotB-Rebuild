@@ -867,6 +867,22 @@
   if(best)return best;
   errors.push('No valid rotation found with the selected attendance, duration and legal station capacities. Change setup or approve an additional block.');return empty();
  }
+
+ // An extension is a proposal, never an automatic change to the booked duration.
+ function lickelExtension(input,start,duration,opts={}){
+  const base=lickelBuild(input,start,duration,opts);
+  if(!base.feasibilityErrors.length&&!lickelValidate(base).length)return {base,extension:null};
+  const count=base.times.length||Math.floor(duration/12);
+  const possibilities=[];
+  for(let delta=12;delta<=15;delta++){
+   const next=Number(duration)+delta,minutes=next/(count+1);
+   if(next>180||minutes<12||minutes>15)continue;
+   const adjusted=input.map(p=>({...p,availableUntilBlock:p.availableUntilBlock==null||p.availableUntilBlock===count?count+1:p.availableUntilBlock}));
+   const candidate=lickelBuild(adjusted,start,next,{...opts,blockMinutes:minutes});
+   if(!candidate.feasibilityErrors.length&&!lickelValidate(candidate).length)possibilities.push({requiresApproval:true,addedMinutes:delta,plan:candidate});
+  }
+  return {base,extension:possibilities[0]||null};
+ }
  function equalTimes(start='18:00',duration=120,minutes=rotationMinutes(Number(duration))){const m=minutes;if(!m)return [];const [h,n]=start.split(':').map(Number),base=h*60+n;const label=v=>{v=(v+1440)%1440;const sec=Math.round(v*60),h=Math.floor(sec/3600);return (h%12||12)+':'+String(Math.floor(sec/60)%60).padStart(2,'0')+(sec%60?':'+String(sec%60).padStart(2,'0'):'')+(h<12?'a':'p')};return Array.from({length:Math.round(duration/m)},(_,i)=>({block:i+1,start:label(base+i*m),end:label(base+(i+1)*m)}))}
  function lickelValidate(plan){
   const e=[],players=plan.players||[],names=players.map(p=>p.name),B=plan.times?.length||0,S=plan.schedule||{},sessions=plan.liveSessions||[],P=players.filter(p=>p.canPitch);
@@ -887,5 +903,5 @@
   }return [...new Set(e)];
  }
 
- return {BLOCK_COUNT:DEFAULT_BLOCK_COUNT,DEFAULT_BLOCK_COUNT,MAX_BLOCK_COUNT,BLOCK_MINUTES,validDuration,blockTimes,buildSchedule,validate,rotationMinutes,equalTimes,lickelBuild,lickelValidate};
+ return {BLOCK_COUNT:DEFAULT_BLOCK_COUNT,DEFAULT_BLOCK_COUNT,MAX_BLOCK_COUNT,BLOCK_MINUTES,validDuration,blockTimes,buildSchedule,validate,rotationMinutes,equalTimes,lickelBuild,lickelValidate,lickelExtension};
 });
