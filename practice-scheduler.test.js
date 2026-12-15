@@ -106,6 +106,27 @@ assert.ok(soloPlan.feasibilityErrors.some(error=>error.includes('At least two at
 function scenario(count,pitchers,catchers){
  return Array.from({length:count},(_,index)=>({name:`Scenario ${count}-${index+1}`,isPitcher:index<pitchers,isCatcher:index>=pitchers&&index<pitchers+catchers,canPitch:index<pitchers,requiresPitchWarmup:index<pitchers,canCatch:index>=pitchers&&index<pitchers+catchers,availableFromBlock:0,availableUntilBlock:10}));
 }
+
+/* Build-path duration sweep: exercise the complete scheduler at every supported
+   integer duration, not only the clock-grid formatter. */
+let durationBuildConfigurations=0,validatedDurationBuilds=0;
+for(let duration=60;duration<=180;duration++){
+ const blockCount=scheduler.blockTimes('18:00',duration).length;
+ const players=Array.from({length:8},(_,index)=>{
+  const pitcher=index<2,catcher=index===2;
+  return {name:`Duration ${duration} Player ${index+1}`,isPitcher:pitcher,isCatcher:catcher,canPitch:pitcher,requiresPitchWarmup:pitcher,canCatch:catcher,availableFromBlock:0,availableUntilBlock:blockCount};
+ });
+ const result=scheduler.buildSchedule(players,'18:00',duration);
+ assert.equal(result.durationMinutes,duration,`duration ${duration} must not be silently normalized`);
+ assert.equal(result.times.length,blockCount,`duration ${duration} must preserve its equal-block grid`);
+ assert.equal(result.players.length,8,`duration ${duration} must preserve attendance`);
+ assert.ok(Object.values(result.schedule).every(entries=>entries.length===blockCount),`duration ${duration} must create one row per block for every player`);
+ if(!result.feasibilityErrors.length){assert.deepEqual(scheduler.validate(result),[],`duration ${duration} successful build must pass the complete validator`);validatedDurationBuilds++}
+ else assert.ok(result.feasibilityErrors.every(error=>typeof error==='string'&&error.length>0),`duration ${duration} must explain every rejected build`);
+ durationBuildConfigurations++;
+}
+assert.equal(durationBuildConfigurations,121,'all 121 duration values must run through buildSchedule');
+assert.ok(validatedDurationBuilds>0,'the duration sweep must include validated schedules');
 // Exhaust the approved roster/role dimensions: 8–14 attendees, 0–5 pitchers,
 // and 0–3 catchers. Every combination is built or rejected explicitly; a failed
 // configuration may not silently drop an attendee or produce a malformed plan.
