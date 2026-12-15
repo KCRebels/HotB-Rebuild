@@ -7179,7 +7179,7 @@ function bindPractice(){
      ...verified.pitchers.map(name=>'Hitting Only: '+name),
      ...(verified.canExtend?[practiceResolutionExtraBlockLabel(baseDuration)]:[]),
      ...verified.combinedPitchers.map(name=>practiceResolutionChoiceLabel('pitcher',name,baseDuration,true)),
-     ...verified.pitcherGroups.map(group=>practiceResolutionChoiceLabel('pitcherGroup',group,duration)),
+     ...verified.pitcherGroups.map(group=>practiceResolutionChoiceLabel('pitcherGroup',group,baseDuration)),
      ...verified.combinedPitcherGroups.map(group=>practiceResolutionChoiceLabel('pitcherGroup',group,baseDuration,true)),
     ]);
     const candidateNotices=Object.fromEntries(Object.entries(verified.candidateNotices).filter(([label])=>allowedCandidateLabels.has(label)).sort(([a],[b])=>a.localeCompare(b)));
