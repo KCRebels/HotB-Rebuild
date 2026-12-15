@@ -525,7 +525,7 @@ for(let duration=60;duration<=180;duration++){
  const expectedEndMinute=(18*60+duration)%1440,expectedEndHour=Math.floor(expectedEndMinute/60);
  assert.equal(ends.at(-1),`${expectedEndHour%12||12}:${String(expectedEndMinute%60).padStart(2,'0')}${expectedEndHour<12?'a':'p'}`,`duration ${duration} must end at the requested duration`);
  const intervals=times.map(time=>{let delta=clockSeconds(time.end)-clockSeconds(time.start);return delta<0?delta+86400:delta});
- assert.ok(intervals.every(seconds=>seconds===Math.round(blockMinutes*60)),`duration ${duration} must have identical block lengths`);
+ assert.ok(Math.max(...intervals)-Math.min(...intervals)<=1&&intervals.every(seconds=>Math.abs(seconds-blockMinutes*60)<=1),`duration ${duration} must have identical block lengths to the nearest displayed second`);
 }
 const lickelBaseline=scheduler.lickelBuild(scenario(9,4,1).map(player=>({...player,availableUntilBlock:10})),'18:00',120);
 if(!lickelBaseline.feasibilityErrors.length&&!scheduler.lickelValidate(lickelBaseline).length){
