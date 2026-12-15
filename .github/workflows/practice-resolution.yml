@@ -66,5 +66,6 @@ jobs:
           grep -q 'id="hotbBuildMarker"' index.html
           ! grep -q "Drill recommendations will appear here" app-navtest-live-v20.js
           ! grep -q "Finalizing Resolution" app.js
+          ! grep -q "Finalizing Resolution" app-coach-rebels-portals-v10.js
           ! grep -q "availableCatchers.forEach(player=>candidateQueue.push({kind:'catcher'" app-coach-rebels-portals-v10.js
           ! grep -q "Not Catching: '+player.name" app-coach-rebels-portals-v10.js
