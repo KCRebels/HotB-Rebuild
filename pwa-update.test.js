@@ -33,8 +33,8 @@ assert.match(index,/caches\.keys\(\)[\s\S]*key\.startsWith\('hotb-app-'\)/,'cano
 assert.doesNotMatch(index,/getRegistrations\(\)[\s\S]*unregister\(\)/,'canonical coach shell must preserve the active service worker');
 assert.match(fresh,/launch=231/,'legacy recovery shell must redirect directly to the current canonical launch');
 assert.doesNotMatch(fresh,/launch=136/,'legacy recovery shell must not send installed iPhones through the stale launch route');
-assert.equal(manifest.start_url,'./?source=pwa&launch=300','the installed app must open the current canonical launch-300 entry point');
-assert.match(index,/manifest\.webmanifest\?v=20260925-hotbicon2/,'canonical shell must cache-bust the current manifest/icon generation');
+assert.equal(manifest.start_url,'./?source=pwa&launch=530','the installed app must open the current canonical launch-530 entry point');
+assert.match(index,/manifest\.webmanifest\?v=20260930-pwa531/,'canonical shell must cache-bust the current manifest/icon generation');
 assert.doesNotMatch(index,/manifest\.webmanifest\?v=20260921-launch226/,'canonical shell must not keep advertising the stale launch-138 manifest URL');
 assert.match(app,/Version:.*HOTB_BUILD_VERSION/,'the Home page must display the running build');
 
