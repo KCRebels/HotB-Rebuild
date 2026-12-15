@@ -607,7 +607,7 @@
    if(!shortTunnelPlan&&plan.liveSessions?.some(session=>session.block===block)&&entries.some(entry=>entry?.activity.startsWith('Front Toss')))errors.push(`Block ${block+1} has Front Toss while live pitching is active.`);
    const namedEntries=(plan.players||[]).map(player=>({player,entry:plan.schedule?.[player.name]?.[block]}));
    namedEntries.forEach(({player,entry})=>{
-    if(entry?.activity==='Machine Feed')errors.push(`${player.name} has an invalid Machine Feed assignment in Block ${block+1}.`);
+    if(entry?.activity==='Machine Feed')errors.push(`${player.name} has Machine Feed in Block ${block+1} without an active Machine station; Machine Feed is not a valid player station.`);
     if(entry?.activity==='Front Toss Support'&&!namedEntries.some(item=>item.entry?.activity?.startsWith('Front Toss Lane')))errors.push(`${player.name} has Front Toss Support in Block ${block+1} without an active Front Toss station.`);
     if(entry?.activity==='Live Pitching Support'&&!(plan.liveSessions||[]).some(session=>Number(session.block)===block))errors.push(`${player.name} has Live Pitching Support in Block ${block+1} without an active live session.`);
     if(entry?.activity==='Equipment / Ball Reset'){
