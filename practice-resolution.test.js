@@ -36,7 +36,9 @@ has("const candidateQueue=[]","genuine scheduler failure must build a bounded ve
 has("const finalizeCandidates=()=>","genuine scheduler failure must finalize verified coaching options");
 has("const verifyCandidate=item=>","Practice Resolution choices must be rebuilt before display");
 has("availablePitchers.forEach(player=>candidateQueue.push({kind:'pitcher'","approved pitcher-only candidates must be generated");
-has("for(let mask=1;mask<(1<<availablePitchers.length);mask++)","every multi-pitcher combination must be checked");
+has("const addPitcherGroups=(size,start,chosen)=>","multi-pitcher groups must avoid bit-mask overflow");
+has("size<=Math.min(5,availablePitchers.length)","groups must stay within the Apply limit");
+has("item.names.length>minimumGroupSize[item.duration]","larger groups must be skipped after a smaller group works");
 has("kind:'pitcherGroup'","multi-pitcher combinations must be rebuilt by the scheduler");
 has("combinedPitcherGroups","multi-pitcher choices must include Block 11 alternatives");
 has("applyPracticePitcherGroupResolution","multi-pitcher Apply must be available");
@@ -64,7 +66,9 @@ assert.ok(productionSource.includes("if(r.catchers.length||r.combinedCatchers.le
 assert.ok(productionSource.includes("unauthorized-catcher-choice"),'deployed coach transaction seal must reject catcher changes');
 assert.ok(productionSource.includes("combinedPitcherGroups"),'deployed coach bundle must include multi-pitcher Block 11 choices');
 assert.ok(productionSource.includes("applyPracticePitcherGroupResolution"),'deployed coach bundle must apply verified pitcher groups');
-assert.ok(productionSource.includes("for(let mask=1;mask<(1<<availablePitchers.length);mask++)"),'deployed coach bundle must check every pitcher subset');
+assert.ok(productionSource.includes("const addPitcherGroups=(size,start,chosen)=>"),'deployed coach bundle must generate bounded pitcher groups');
+assert.ok(productionSource.includes("size<=Math.min(5,availablePitchers.length)"),'deployed coach bundle must cap group size');
+assert.ok(productionSource.includes("item.names.length>minimumGroupSize[item.duration]"),'deployed coach bundle must skip redundant larger groups');
 assert.ok(productionSource.includes("![...r.pitcherGroups,...r.combinedPitcherGroups].every(group=>group.every(exactIdentity))"),'deployed coach bundle must recheck exact identities for all selected pitchers');
 assert.ok(productionSource.includes("Math.floor(duration/12)"),'deployed coach availability must use equal-duration blocks');
 
