@@ -1122,8 +1122,8 @@ if(restoredPracticeCandidate?.stage==='setup'&&!restoredPracticeCandidate.plan&&
    practiceResolution=null;
   }
  }
- // Resolution snapshots restore from the failed 120-minute source attempt. Block 11 is apply-transaction-only.
- if(!Number.isInteger(Number(practiceSetupState.durationMinutes))||Number(practiceSetupState.durationMinutes)<60||Number(practiceSetupState.durationMinutes)>180||Number(practiceSetupState.durationMinutes)===132){practiceSetupState.durationMinutes=120}
+ // Resolution snapshots restore from the selected failed base duration. The added block exists only inside an apply transaction.
+ if(!practiceDurationIsValid(practiceSetupState.durationMinutes)){practiceSetupState.durationMinutes=120}
  practiceSection='setup';
  // Full Resolution validation depends on roster/model helpers declared later in this
  // script, so startup only restores the snapshot here. The first normal render/bind
@@ -5317,13 +5317,13 @@ function bind(){
    // Resolution commit preserves the verified attendee order as transaction data.
    // This keeps plan.players, setup.selectedNames and persisted recovery aligned.
    if(expectedNames.length!==actualNames.length||actualNames.some((name,index)=>name!==expectedNames[index]))return failProof('player-order');
-   const expectedBlocks=(Number(expected.durationMinutes)||120)/12;
-   if(!Array.isArray(plan.times)||plan.times.length!==expectedBlocks)return failProof('times-count');
+   const expectedBlockMinutes=Number(expected.blockMinutes),expectedBlocks=Number(expected.durationMinutes)/expectedBlockMinutes;
+   if(!Number.isInteger(expectedBlocks)||expectedBlockMinutes<12||expectedBlockMinutes>15||!Array.isArray(plan.times)||plan.times.length!==expectedBlocks)return failProof('times-count');
    const scheduleKeys=Object.keys(plan.schedule||{}),scheduleSet=new Set(scheduleKeys);
    if(scheduleKeys.length!==scheduleSet.size||scheduleSet.size!==expectedSet.size||expectedNames.some((name,index)=>scheduleKeys[index]!==name))return failProof('schedule-key-order');
    for(const name of expectedNames)if(!Array.isArray(plan.schedule?.[name])||plan.schedule[name].length!==expectedBlocks)return failProof('postcondition-clause-9');
    // The rebuilt plan must not merely have the right number of blocks. Every time
-   // row must be the exact 12-minute sequence implied by the verified start time.
+   // row must match the selected equal block length implied by the verified setup.
    // This catches shifted, duplicated, skipped, or malformed block clocks before
    // a resolved practice can be committed to restart recovery or player portals.
    // Scheduler block labels are display times (for example 6:00p), while the
@@ -5345,7 +5345,7 @@ function bind(){
    for(let index=0;index<plan.times.length;index++){
     const time=plan.times[index];
     if(!time||Number(time.block)!==index+1)return failProof('postcondition-clause-11');
-    const start=clockMinutes(time.start),end=clockMinutes(time.end),expectedStart=(verifiedStart+index*12)%(24*60),expectedEnd=(verifiedStart+(index+1)*12)%(24*60);
+    const start=clockMinutes(time.start),end=clockMinutes(time.end),expectedStart=(verifiedStart+index*expectedBlockMinutes)%(24*60),expectedEnd=(verifiedStart+(index+1)*expectedBlockMinutes)%(24*60);
     if(start!==expectedStart||end!==expectedEnd){
      return failProof('block-time-'+(index+1)+'-actual-'+String(time.start||'missing')+'-'+String(time.end||'missing')+'-expected-'+expectedStart+'-'+expectedEnd);
     }
@@ -5892,8 +5892,8 @@ function bind(){
     }
     practiceResolutionApplyDraftId=null;practiceResolutionApplyOwnedDraftId=null;practiceResolutionApplyToken=null;
     practicePlan=null;practiceResolution=null;modal=null;
-    if(safeSetup&&Number(safeSetup.durationMinutes)===120)practiceSetupState=safeSetup;
-    else if(!Number.isInteger(Number(practiceSetupState.durationMinutes))||Number(practiceSetupState.durationMinutes)<60||Number(practiceSetupState.durationMinutes)>180||Number(practiceSetupState.durationMinutes)===132)practiceSetupState.durationMinutes=120;
+    if(safeSetup&&practiceDurationIsValid(safeSetup.durationMinutes))practiceSetupState=safeSetup;
+    else if(!practiceDurationIsValid(practiceSetupState.durationMinutes))practiceSetupState.durationMinutes=120;
     db.activePracticeSession=null;
     try{save()}catch(error){console.error('HotB could not persist normalized Practice Resolution recovery.',error)}
     endResolutionApply();
@@ -6192,8 +6192,8 @@ function persistPracticeDraft(){
   practiceResolution=null;
   if(modal==='practiceResolution')modal=null;
  }
- // Setup drafts never persist the temporary 132-minute apply state. A verified
- // Resolution snapshot itself is also defined as the failed 120-minute source.
+ // Setup drafts never persist temporary extension state. A verified Resolution
+ // snapshot retains the coach's selected base duration.
  const draftDuration=Number(practiceSetupState.durationMinutes);if(!(Number.isInteger(draftDuration)&&draftDuration>=60&&draftDuration<=180))practiceSetupState.durationMinutes=120;
  let resolutionToPersist=null;
  if(practiceResolutionSnapshotIsCurrentAndValid(practiceResolution)){
@@ -6822,10 +6822,9 @@ function bindPractice(){
      practiceSetupState={...practiceSetupState,...restored.setupState};
      try{practiceResolution=restored.resolution?structuredClone(restored.resolution):null}
      catch(error){console.error('HotB refused Practice Resolution resume because the restored decision could not be cloned.',error);practiceSetupState=previousSetup;practiceResolution=previousResolution;return}
-     // Resume follows the same invariant as startup: unresolved Resolution state
-     // always comes from the failed 120-minute source attempt. Never render a
-     // persisted 132-minute setup even briefly.
-     if(!Number.isInteger(Number(practiceSetupState.durationMinutes))||Number(practiceSetupState.durationMinutes)<60||Number(practiceSetupState.durationMinutes)>180||Number(practiceSetupState.durationMinutes)===132)practiceSetupState.durationMinutes=120;
+     // Resume preserves the selected failed base duration; temporary extension state
+     // is owned by the apply transaction and is never saved as a setup draft.
+     if(!practiceDurationIsValid(practiceSetupState.durationMinutes))practiceSetupState.durationMinutes=120;
      practiceSection='setup';
      if(practiceResolution&&!practiceResolutionSnapshotIsCurrentAndValid(practiceResolution)){
       
