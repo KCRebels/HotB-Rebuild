@@ -61,8 +61,8 @@ jobs:
       - name: Verify deployed bundle markers
         run: |
           grep -q "practice-scheduler.js?v=20261215-equalblocks2" index.html
-          grep -q "app-coach-rebels-portals-v10.js?v=20261215-lickel-resolution-equalblocks1" index.html
-          grep -q "const BUILD_VERSION = '2026.12.15.564';" service-worker.js
+          grep -q "app-coach-rebels-portals-v10.js?v=20261215-lickel-multipitcher1" index.html
+          grep -q "const BUILD_VERSION = '2026.12.15.565';" service-worker.js
           grep -q "pwa-update.js?v=20261213-72min-tunnels" index.html
           grep -q "manifest.webmanifest?v=20260930-pwa531" index.html
           grep -q '"start_url": "./?source=pwa&launch=530"' manifest.webmanifest
