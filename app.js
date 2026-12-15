@@ -6403,8 +6403,10 @@ function bindPractice(){
    const finalizeCandidates=()=>{
     if(resolutionCandidateCancelled||!shell.isConnected)return;
     [verified.pitchers,verified.catchers,verified.combinedPitchers,verified.combinedCatchers].forEach(list=>list.sort((a,b)=>a.localeCompare(b)));
-    verified.pitcherGroups=verified.pitcherGroups.filter(group=>!group.some(name=>verified.pitchers.includes(name))).sort((a,b)=>a.join('|').localeCompare(b.join('|')));
-    verified.combinedPitcherGroups=verified.combinedPitcherGroups.filter(group=>!group.some(name=>verified.pitchers.includes(name))&&!verified.pitcherGroups.some(base=>JSON.stringify(base)===JSON.stringify(group))).sort((a,b)=>a.join('|').localeCompare(b.join('|')));
+    // Keep every distinct minimum-size group, but never offer a larger group when a smaller verified group already works.
+    const minimumGroups=groups=>groups.filter(group=>!groups.some(other=>other.length<group.length&&other.every(name=>group.includes(name)))).sort((a,b)=>a.join('|').localeCompare(b.join('|')));
+    verified.pitcherGroups=minimumGroups(verified.pitcherGroups.filter(group=>!group.some(name=>verified.pitchers.includes(name))));
+    verified.combinedPitcherGroups=minimumGroups(verified.combinedPitcherGroups.filter(group=>!group.some(name=>verified.pitchers.includes(name))&&!verified.pitcherGroups.some(base=>base.every(name=>group.includes(name)))));
     // Resolution 510: prefer the least invasive verified solution. If the same role
     // change works without Block 11, do not persist/present its extended duplicate.
     verified.combinedPitchers=verified.combinedPitchers.filter(name=>!verified.pitchers.includes(name));
