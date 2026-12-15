@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
-const source=fs.readFileSync('./app.js','utf8');
+const source=fs.readFileSync('./app-coach-rebels-portals-v10.js','utf8');
 function has(fragment,message){assert.ok(source.includes(fragment),message)}
 
 // Current Practice Resolution architecture contracts. These intentionally verify
