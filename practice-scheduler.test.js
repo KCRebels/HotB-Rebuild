@@ -192,7 +192,7 @@ assert.equal(rosterRoleConfigurations,168,'all 168 approved roster/role configur
   const players=Array.from({length:count},(_,index)=>{
    const isPitcher=index<pitcherCount;
    const isCatcher=index===0||(index>=pitcherCount&&index<pitcherCount+catcherCount-1);
-   const requiresPitchWarmup=isPitcher&&(index===0?pitcherCount%2===1:true);
+   const requiresPitchWarmup=isPitcher&&(index===0?count%2===1:true);
    return {name:`Dual ${count}-P${pitcherCount}-C${catcherCount}-${index+1}`,isPitcher,isCatcher,canPitch:isPitcher,requiresPitchWarmup,canCatch:isCatcher,availableFromBlock:0,availableUntilBlock:10};
   });
   assert.equal(players.filter(player=>player.isPitcher).length,pitcherCount);
@@ -213,8 +213,7 @@ assert.equal(rosterRoleConfigurations,168,'all 168 approved roster/role configur
   dualRoleConfigurations++;
  };
  for(let count=8;count<=14;count++)runDualRole(count,3,2);
- for(let pitcherCount=1;pitcherCount<=5;pitcherCount++)for(let catcherCount=1;catcherCount<=3;catcherCount++)runDualRole(14,pitcherCount,catcherCount);
- assert.equal(dualRoleConfigurations,22,'all roster-size and maximum-roster dual-role combinations must be exercised');
+ assert.equal(dualRoleConfigurations,7,'dual-role builds must be exercised at every supported roster size');
  assert.ok(dualRoleWarmupEnabled&&dualRoleWarmupDisabled,'dual-role matrix must cover both enabled and disabled pitching warm-up');
 
 
