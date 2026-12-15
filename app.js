@@ -4255,6 +4255,7 @@ function practiceResolutionDecisionSignature(r){
   canExtend:r.canExtend===true,
   combinedPitchers:cleanList(r.combinedPitchers),
   pitcherGroups:(Array.isArray(r.pitcherGroups)?r.pitcherGroups:[]).map(group=>group.slice().sort()).sort((a,b)=>a.join('|').localeCompare(b.join('|'))),
+  combinedPitcherGroups:(Array.isArray(r.combinedPitcherGroups)?r.combinedPitcherGroups:[]).map(group=>group.slice().sort()).sort((a,b)=>a.join('|').localeCompare(b.join('|'))),
   combinedCatchers:cleanList(r.combinedCatchers),
   errors:cleanList(r.errors),
   notices:cleanList(r.notices),
@@ -4328,7 +4329,7 @@ function practiceResolutionSnapshotIsCurrentAndValid(r=practiceResolution){
   const availability=practiceAvailability(r.startTime,duration,player.arrivalTime,player.departureTime);
   return Number(player.availableFromBlock)!==Number(availability.availableFromBlock)||Number(player.availableUntilBlock)!==Number(availability.availableUntilBlock);
  }))return false;
- const arrays=['pitchers','catchers','combinedPitchers','combinedCatchers','pitcherGroups','errors','notices','auditFailures'];
+ const arrays=['pitchers','catchers','combinedPitchers','combinedCatchers','pitcherGroups','combinedPitcherGroups','errors','notices','auditFailures'];
  // Resolution snapshots are canonical persisted transactions, not loose UI data.
  // Require every collection to exist as an array so older/partial snapshots cannot
  // silently acquire default empty choices through the ||[] fallbacks below.
@@ -4344,11 +4345,14 @@ function practiceResolutionSnapshotIsCurrentAndValid(r=practiceResolution){
   ...(r.canExtend?['Block 11']:[]),
   ...r.combinedPitchers.map(name=>'Hitting Only + Block 11: '+name),
   ...r.pitcherGroups.map(group=>'Hitting Only: '+group.join(' + ')),
+  ...r.combinedPitcherGroups.map(group=>'Hitting Only + Block 11: '+group.join(' + ')),
  ]);
  const candidateNoticeEntries=Object.entries(r.candidateNotices);
  if(candidateNoticeEntries.some(([label,values])=>!allowedCandidateLabels.has(label)||!Array.isArray(values)||values.some(value=>typeof value!=='string'||value.trim()!==value||!value)))return false;
  if(candidateNoticeEntries.length!==allowedCandidateLabels.size)return false;
- if(r.pitcherGroups.some(group=>!Array.isArray(group)||group.length<2||group.length>5||new Set(group).size!==group.length||group.some(name=>!verifiedNames.has(name))||group.some((name,index)=>index>0&&group[index-1].localeCompare(name)>0)))return false;
+ if([...r.pitcherGroups,...r.combinedPitcherGroups].some(group=>!Array.isArray(group)||group.length<2||group.length>5||new Set(group).size!==group.length||group.some(name=>!verifiedNames.has(name))||group.some((name,index)=>index>0&&group[index-1].localeCompare(name)>0)))return false;
+ const canonicalGroups=groups=>groups.every((group,index)=>index===0||groups[index-1].join('|').localeCompare(group.join('|'))<0);
+ if(!canonicalGroups(r.pitcherGroups)||!canonicalGroups(r.combinedPitcherGroups))return false;
  if([...allowedCandidateLabels].some(label=>!Object.prototype.hasOwnProperty.call(r.candidateNotices,label)))return false;
  // Every persisted collection is canonical: unique and sorted exactly as candidate
  // generation sealed it. The decision signature canonicalizes for hashing, so this
@@ -4365,7 +4369,7 @@ function practiceResolutionSnapshotIsCurrentAndValid(r=practiceResolution){
  // persisted/reloaded Resolution data cannot rely on a later Apply-time lookup.
  const liveRoster=practiceAttendanceRoster();
  const exactIdentity=name=>players.filter(player=>player.name===name).length===1&&liveRoster.filter(player=>player.name===name).length===1;
- if(!choiceKeys.every(key=>r[key].every(exactIdentity)))return false;
+ if(!choiceKeys.every(key=>r[key].every(exactIdentity))||![...r.pitcherGroups,...r.combinedPitcherGroups].every(group=>group.every(exactIdentity)))return false;
  // Resolution 483: named choices must remain role-correct at snapshot validation,
  // not only later when Apply is clicked. A catcher/pitcher role edit after the
  // failed build invalidates the decision immediately and prevents stale controls
@@ -4383,7 +4387,7 @@ function practiceResolutionSnapshotIsCurrentAndValid(r=practiceResolution){
    ?verified.isPitcher===true&&isPitcherProfile(live)
    :verified.isCatcher===true&&positionTokens(live).includes('C');
  };
- if(!r.pitchers.every(name=>roleCorrect(name,'pitcher'))||!r.combinedPitchers.every(name=>roleCorrect(name,'pitcher'))||!r.pitcherGroups.every(group=>group.every(name=>roleCorrect(name,'pitcher'))))return false;
+ if(!r.pitchers.every(name=>roleCorrect(name,'pitcher'))||!r.combinedPitchers.every(name=>roleCorrect(name,'pitcher'))||!r.pitcherGroups.every(group=>group.every(name=>roleCorrect(name,'pitcher')))||!r.combinedPitcherGroups.every(group=>group.every(name=>roleCorrect(name,'pitcher'))))return false;
  if(!r.catchers.every(name=>roleCorrect(name,'catcher'))||!r.combinedCatchers.every(name=>roleCorrect(name,'catcher')))return false;
  // Block 11 is an emergency extension from the normal 120-minute practice only.
  // A Resolution snapshot itself is always the failed base attempt; 132 minutes may
@@ -4392,7 +4396,7 @@ function practiceResolutionSnapshotIsCurrentAndValid(r=practiceResolution){
  // A Resolution with no verified coaching path is informational only: it may
  // explain the scheduler conflict and offer attendance changes, but it must not
  // masquerade as an actionable decision snapshot.
- const hasVerifiedChoice=r.pitchers.length||r.catchers.length||r.canExtend===true||r.combinedPitchers.length||r.combinedCatchers.length||r.pitcherGroups.length;
+ const hasVerifiedChoice=r.pitchers.length||r.catchers.length||r.canExtend===true||r.combinedPitchers.length||r.combinedCatchers.length||r.pitcherGroups.length||r.combinedPitcherGroups.length;
  if(!hasVerifiedChoice&&!r.errors.length)return false;
  // If verified alternatives exist, the original failed build must still carry the
  // scheduler conflict that justified opening Practice Resolution. Conversely, a
@@ -4418,6 +4422,7 @@ function practiceResolutionModal(){
  const pitchers=(r.pitchers||[]).map(name=>`<label class="practice-resolution-pitcher"><input type="radio" name="practiceResolutionPitcher" value="${esc(name)}"><span><b>${esc(practiceFirstName(name))}</b><small>Hitting Only · this practice only</small></span></label>`).join('');
  const combinedPitchers=(r.combinedPitchers||[]).map(name=>`<label class="practice-resolution-pitcher"><input type="radio" name="practiceResolutionCombinedPitcher" value="${esc(name)}"><span><b>${esc(practiceFirstName(name))}</b><small>Hitting Only + Emergency Block 11</small></span></label>`).join('');
  const pitcherGroups=(r.pitcherGroups||[]).map(group=>`<label class="practice-resolution-pitcher"><input type="checkbox" name="practiceResolutionPitcherGroup" value="${esc(group.join('|'))}"><span><b>${esc(group.map(practiceFirstName).join(' + '))}</b><small>Hitting Only · this practice only</small></span></label>`).join('');
+ const combinedPitcherGroups=(r.combinedPitcherGroups||[]).map(group=>`<label class="practice-resolution-pitcher"><input type="checkbox" name="practiceResolutionCombinedPitcherGroup" value="${esc(group.join('|'))}"><span><b>${esc(group.map(practiceFirstName).join(' + '))}</b><small>Hitting Only + Emergency Block 11</small></span></label>`).join('');
  const catchers=(r.catchers||[]).map(name=>`<label class="practice-resolution-pitcher"><input type="radio" name="practiceResolutionCatcher" value="${esc(name)}"><span><b>${esc(practiceFirstName(name))}</b><small>Not Catching · this practice only</small></span></label>`).join('');
  const combinedCatchers=(r.combinedCatchers||[]).map(name=>`<label class="practice-resolution-pitcher"><input type="radio" name="practiceResolutionCombinedCatcher" value="${esc(name)}"><span><b>${esc(practiceFirstName(name))}</b><small>Not Catching + Emergency Block 11</small></span></label>`).join('');
  const notices=(r.notices||[]).map(note=>`<li>${esc(note)}</li>`).join('');
@@ -4425,7 +4430,7 @@ function practiceResolutionModal(){
  const hasVerifiedChoice=!!(r.pitchers.length||r.catchers.length||r.canExtend||r.combinedPitchers.length||r.combinedCatchers.length||r.pitcherGroups.length);
  const decisionHeading=hasVerifiedChoice?'HotB needs a coaching decision':'HotB needs a setup change';
  const decisionIntro=hasVerifiedChoice?'HotB tried the normal rotation first, including aggressive rearranging, the one allowed 4-player Front Toss block, and 9-Square when needed. Every option shown below was rebuilt and passed the full rules audit.':'HotB tried the normal rotation and the allowed Practice Resolution adjustments, but it could not prove a rule-safe coaching shortcut for this exact setup.';
- return `<div class="modal-backdrop"><div class="modal practice-resolution-modal"><div class="modal-header"><div><div class="small info-kicker">PRACTICE RESOLUTION</div><h2>${decisionHeading}</h2></div></div><p class="practice-resolution-intro">${esc(decisionIntro)}</p><section class="practice-resolution-problem"><b>What is preventing the build</b><ul>${(r.errors||[]).map(error=>`<li>${esc(error)}</li>`).join('')}</ul></section>${auditFailures?`<section class="practice-resolution-notices"><b>Safety audit could not verify</b><ul>${auditFailures}</ul></section>`:''}${notices?`<section class="practice-resolution-notices"><b>Automatic equipment / capacity notices</b><ul>${notices}</ul></section>`:''}${pitchers?`<section class="practice-resolution-choice"><h3>Make one pitcher Hitting Only</h3><p>Choose any attending pitcher currently available to pitch. She stays in the full practice as a hitter, does not warm up pitching, and does not pitch Live.</p><div class="practice-resolution-pitchers">${pitchers}</div><button class="btn red block" id="applyPracticePitcherResolution">Apply & Build Practice</button></section>`:''}${catchers?`<section class="practice-resolution-choice"><h3>Remove one catcher from Catching</h3><p>She stays in the full practice as a hitter. HotB verified that removing her only from the catcher rotation resolves this exact practice.</p><div class="practice-resolution-pitchers">${catchers}</div><button class="btn red block" id="applyPracticeCatcherResolution">Apply & Build Practice</button></section>`:''}${r.canExtend?`<section class="practice-resolution-choice"><h3>Add Block 11</h3><p>Extend this practice by 12 minutes, from 120 to 132 minutes. HotB will use this only as an emergency solution and will not add a 12th block.</p><button class="btn black block" id="applyPracticeExtensionResolution">Add Block 11 & Build Practice</button></section>`:''}${combinedPitchers?`<section class="practice-resolution-choice"><h3>Hitting Only + Block 11</h3><p>HotB verified that neither change needs to be guessed: this exact two-part adjustment produces a rule-safe practice.</p><div class="practice-resolution-pitchers">${combinedPitchers}</div><button class="btn black block" id="applyPracticeCombinedResolution">Apply Both & Build Practice</button></section>`:''}${pitcherGroups?`<section class="practice-resolution-choice"><h3>Make multiple pitchers Hitting Only</h3><p>Choose one verified group. Each listed pitcher stays in the practice as a hitter and will not pitch or do pitching warm-ups.</p><div class="practice-resolution-pitchers">${pitcherGroups}</div><button class="btn red block" id="applyPracticePitcherGroupResolution">Apply Group & Build Practice</button></section>`:''}${combinedCatchers?`<section class="practice-resolution-choice"><h3>Not Catching + Block 11</h3><p>HotB verified this exact two-part adjustment produces a rule-safe practice while keeping the catcher in the hitting rotation.</p><div class="practice-resolution-pitchers">${combinedCatchers}</div><button class="btn black block" id="applyPracticeCombinedCatcherResolution">Apply Both & Build Practice</button></section>`:''}<section class="practice-resolution-last"><h3>Change Attendance / Availability</h3><p>${esc(r.rosterGuidance||'HotB could not find another rule-safe solution. Change attendance or player availability, then build again.')}</p><button class="btn block" id="returnPracticeAttendance">Change Attendance / Availability</button></section></div></div>`;
+ return `<div class="modal-backdrop"><div class="modal practice-resolution-modal"><div class="modal-header"><div><div class="small info-kicker">PRACTICE RESOLUTION</div><h2>${decisionHeading}</h2></div></div><p class="practice-resolution-intro">${esc(decisionIntro)}</p><section class="practice-resolution-problem"><b>What is preventing the build</b><ul>${(r.errors||[]).map(error=>`<li>${esc(error)}</li>`).join('')}</ul></section>${auditFailures?`<section class="practice-resolution-notices"><b>Safety audit could not verify</b><ul>${auditFailures}</ul></section>`:''}${notices?`<section class="practice-resolution-notices"><b>Automatic equipment / capacity notices</b><ul>${notices}</ul></section>`:''}${pitchers?`<section class="practice-resolution-choice"><h3>Make one pitcher Hitting Only</h3><p>Choose any attending pitcher currently available to pitch. She stays in the full practice as a hitter, does not warm up pitching, and does not pitch Live.</p><div class="practice-resolution-pitchers">${pitchers}</div><button class="btn red block" id="applyPracticePitcherResolution">Apply & Build Practice</button></section>`:''}${catchers?`<section class="practice-resolution-choice"><h3>Remove one catcher from Catching</h3><p>She stays in the full practice as a hitter. HotB verified that removing her only from the catcher rotation resolves this exact practice.</p><div class="practice-resolution-pitchers">${catchers}</div><button class="btn red block" id="applyPracticeCatcherResolution">Apply & Build Practice</button></section>`:''}${r.canExtend?`<section class="practice-resolution-choice"><h3>Add Block 11</h3><p>Extend this practice by 12 minutes, from 120 to 132 minutes. HotB will use this only as an emergency solution and will not add a 12th block.</p><button class="btn black block" id="applyPracticeExtensionResolution">Add Block 11 & Build Practice</button></section>`:''}${combinedPitchers?`<section class="practice-resolution-choice"><h3>Hitting Only + Block 11</h3><p>HotB verified that neither change needs to be guessed: this exact two-part adjustment produces a rule-safe practice.</p><div class="practice-resolution-pitchers">${combinedPitchers}</div><button class="btn black block" id="applyPracticeCombinedResolution">Apply Both & Build Practice</button></section>`:''}${pitcherGroups?`<section class="practice-resolution-choice"><h3>Make multiple pitchers Hitting Only</h3><p>Choose one verified group. Each listed pitcher stays in the practice as a hitter and will not pitch or do pitching warm-ups.</p><div class="practice-resolution-pitchers">${pitcherGroups}</div><button class="btn red block" id="applyPracticePitcherGroupResolution">Apply Group & Build Practice</button></section>`:''}${combinedPitcherGroups?`<section class="practice-resolution-choice"><h3>Multiple pitchers Hitting Only + Block 11</h3><p>Choose one verified group. HotB checked the combined changes and rebuilt the full practice.</p><div class="practice-resolution-pitchers">${combinedPitcherGroups}</div><button class="btn black block" id="applyPracticeCombinedPitcherGroupResolution">Apply Group + Block 11</button></section>`:''}${combinedCatchers?`<section class="practice-resolution-choice"><h3>Not Catching + Block 11</h3><p>HotB verified this exact two-part adjustment produces a rule-safe practice while keeping the catcher in the hitting rotation.</p><div class="practice-resolution-pitchers">${combinedCatchers}</div><button class="btn black block" id="applyPracticeCombinedCatcherResolution">Apply Both & Build Practice</button></section>`:''}<section class="practice-resolution-last"><h3>Change Attendance / Availability</h3><p>${esc(r.rosterGuidance||'HotB could not find another rule-safe solution. Change attendance or player availability, then build again.')}</p><button class="btn block" id="returnPracticeAttendance">Change Attendance / Availability</button></section></div></div>`;
 }
 function modalView(){
  if(modal==='practiceBuildNotice')return practiceBuildNoticeModal();
@@ -5194,7 +5199,7 @@ function bind(){
    // a postcondition for a label that is merely present in candidateNotices; the
    // exact choice must still be one of the sealed final coaching alternatives.
    const choiceAuthorized=role==='pitchers'
-    ?!withBlock11&&resolutionSnapshot.pitcherGroups?.some(group=>JSON.stringify(group)===JSON.stringify(name))
+    ?(withBlock11?resolutionSnapshot.combinedPitcherGroups:resolutionSnapshot.pitcherGroups)?.some(group=>JSON.stringify(group)===JSON.stringify(name))
     :role==='pitcher'
     ?(withBlock11?resolutionSnapshot.combinedPitchers:resolutionSnapshot.pitchers)?.includes(name)
     :role==='catcher'
@@ -5216,8 +5221,9 @@ function bind(){
    if(typeof withBlock11!=='boolean'||(withBlock11&&Number(snapshot.durationMinutes)!==120))return null;
    if(role!==null){
     if(role==='pitchers'){
-     if(withBlock11||!Array.isArray(name)||name.length<2||name.length>5||new Set(name).size!==name.length)return null;
-     if(!snapshot.pitcherGroups?.some(group=>JSON.stringify(group)===JSON.stringify(name)))return null;
+     if(!Array.isArray(name)||name.length<2||name.length>5||new Set(name).size!==name.length)return null;
+     const approvedGroups=withBlock11?snapshot.combinedPitcherGroups:snapshot.pitcherGroups;
+     if(!approvedGroups?.some(group=>JSON.stringify(group)===JSON.stringify(name)))return null;
      for(const pitcherName of name){const target=findResolutionRosterIndex(pitcherName),verified=(snapshot.practicePlayers||[]).filter(player=>player.name===pitcherName);if(!target||verified.length!==1||verified[0].isPitcher!==true||verified[0].canPitch!==true||!isPitcherProfile(target.roster[target.index]))return null;}
     }else{
      if((role!=='pitcher'&&role!=='catcher')||typeof name!=='string'||!name)return null;
@@ -5252,6 +5258,11 @@ function bind(){
    const picked=[...document.querySelectorAll('input[name="practiceResolutionPitcherGroup"]:checked')].map(input=>input.value.split('|'));
    if(picked.length!==1){alert('Choose one verified group of pitchers.');return}
    runVerifiedResolutionApply(snapshot=>authorizedResolutionExpectedState('pitchers',picked[0],false,snapshot));
+  });
+  $('#applyPracticeCombinedPitcherGroupResolution')?.addEventListener('click',()=>{if(!resolutionStillCurrent())return;
+   const picked=[...document.querySelectorAll('input[name="practiceResolutionCombinedPitcherGroup"]:checked')].map(input=>input.value.split('|'));
+   if(picked.length!==1){alert('Choose one verified group of pitchers.');return}
+   runVerifiedResolutionApply(snapshot=>authorizedResolutionExpectedState('pitchers',picked[0],true,snapshot));
   });
   $('#applyPracticeCombinedResolution')?.addEventListener('click',()=>{if(!resolutionStillCurrent())return;
    const picked=$('input[name="practiceResolutionCombinedPitcher"]:checked')?.value;if(!picked){alert('Choose the pitcher who will be Hitting Only for this practice.');return}runVerifiedResolutionApply(snapshot=>authorizedResolutionExpectedState('pitcher',picked,true,snapshot));
@@ -6368,11 +6379,14 @@ function bindPractice(){
    availablePitchers.forEach(player=>candidateQueue.push({kind:'pitcher',name:player.name,duration:120,label:'Hitting Only: '+player.name}));
    for(let mask=1;mask<(1<<availablePitchers.length);mask++){
     const group=availablePitchers.filter((player,index)=>mask&(1<<index)).map(player=>player.name).sort((a,b)=>a.localeCompare(b));
-    if(group.length>=2)candidateQueue.push({kind:'pitcherGroup',names:group,duration:120,label:'Hitting Only: '+group.join(' + ')});
+    if(group.length>=2){
+     candidateQueue.push({kind:'pitcherGroup',names:group,duration:120,label:'Hitting Only: '+group.join(' + ')});
+     candidateQueue.push({kind:'pitcherGroup',names:group,duration:132,label:'Hitting Only + Block 11: '+group.join(' + ')});
+    }
    }
    candidateQueue.push({kind:'extension',name:null,duration:132,label:'Block 11'});
    availablePitchers.forEach(player=>candidateQueue.push({kind:'pitcher',name:player.name,duration:132,label:'Hitting Only + Block 11: '+player.name}));
-   const verified={pitchers:[],catchers:[],canExtend:false,combinedPitchers:[],combinedCatchers:[],pitcherGroups:[],candidateNotices:{}};
+   const verified={pitchers:[],catchers:[],canExtend:false,combinedPitchers:[],combinedCatchers:[],pitcherGroups:[],combinedPitcherGroups:[],candidateNotices:{}};
    let candidateIndex=0;
    const verifyCandidate=item=>{
     let candidate=item.duration===132?practiceResolutionExtendedPlayers(sourcePlayers,startTime):sourcePlayers.map(player=>({...player}));
@@ -6389,7 +6403,8 @@ function bindPractice(){
    const finalizeCandidates=()=>{
     if(resolutionCandidateCancelled||!shell.isConnected)return;
     [verified.pitchers,verified.catchers,verified.combinedPitchers,verified.combinedCatchers].forEach(list=>list.sort((a,b)=>a.localeCompare(b)));
-    verified.pitcherGroups.sort((a,b)=>a.join('|').localeCompare(b.join('|')));
+    verified.pitcherGroups=verified.pitcherGroups.filter(group=>!group.some(name=>verified.pitchers.includes(name))).sort((a,b)=>a.join('|').localeCompare(b.join('|')));
+    verified.combinedPitcherGroups=verified.combinedPitcherGroups.filter(group=>!group.some(name=>verified.pitchers.includes(name))&&!verified.pitcherGroups.some(base=>JSON.stringify(base)===JSON.stringify(group))).sort((a,b)=>a.join('|').localeCompare(b.join('|')));
     // Resolution 510: prefer the least invasive verified solution. If the same role
     // change works without Block 11, do not persist/present its extended duplicate.
     verified.combinedPitchers=verified.combinedPitchers.filter(name=>!verified.pitchers.includes(name));
@@ -6398,14 +6413,15 @@ function bindPractice(){
      ...(verified.canExtend?['Block 11']:[]),
      ...verified.combinedPitchers.map(name=>'Hitting Only + Block 11: '+name),
      ...verified.pitcherGroups.map(group=>'Hitting Only: '+group.join(' + ')),
+     ...verified.combinedPitcherGroups.map(group=>'Hitting Only + Block 11: '+group.join(' + ')),
     ]);
     const candidateNotices=Object.fromEntries(Object.entries(verified.candidateNotices).filter(([label])=>allowedCandidateLabels.has(label)).sort(([a],[b])=>a.localeCompare(b)));
-    const hasChoice=!!(verified.pitchers.length||verified.catchers.length||verified.canExtend||verified.combinedPitchers.length||verified.combinedCatchers.length||verified.pitcherGroups.length);
+    const hasChoice=!!(verified.pitchers.length||verified.catchers.length||verified.canExtend||verified.combinedPitchers.length||verified.combinedCatchers.length||verified.pitcherGroups.length||verified.combinedPitcherGroups.length);
     if(!hasChoice){
      shell.innerHTML=basePanel('HotB checked the approved coaching compromises and none produced a rule-safe practice. Change attendance, availability, Pitching, or Catching explicitly and build again.');
      bindInfoReturn(shell);return;
     }
-    practiceResolution={errors:resolutionErrors,pitchers:verified.pitchers,catchers:verified.catchers,canExtend:verified.canExtend,combinedPitchers:verified.combinedPitchers,combinedCatchers:verified.combinedCatchers,pitcherGroups:verified.pitcherGroups,rosterGuidance:'You can use one of the verified choices above, or return to setup and make a different attendance/availability change.',practicePlayers:sourcePlayers,startTime,durationMinutes,noPitchersMode:null,notices,auditFailures:[],candidateNotices,signature:practiceResolutionSignature(sourcePlayers,startTime,durationMinutes),decisionSignature:''};
+    practiceResolution={errors:resolutionErrors,pitchers:verified.pitchers,catchers:verified.catchers,canExtend:verified.canExtend,combinedPitchers:verified.combinedPitchers,combinedCatchers:verified.combinedCatchers,pitcherGroups:verified.pitcherGroups,combinedPitcherGroups:verified.combinedPitcherGroups,rosterGuidance:'You can use one of the verified choices above, or return to setup and make a different attendance/availability change.',practicePlayers:sourcePlayers,startTime,durationMinutes,noPitchersMode:null,notices,auditFailures:[],candidateNotices,signature:practiceResolutionSignature(sourcePlayers,startTime,durationMinutes),decisionSignature:''};
     practiceResolution.decisionSignature=practiceResolutionDecisionSignature(practiceResolution);
     // Resolution 511 diagnostic seal audit. Keep the strict validator authoritative,
     // but expose which contract clause rejected a cooperatively verified choice set.
@@ -6431,14 +6447,14 @@ function bindPractice(){
       const a=practiceAvailability(r.startTime,duration,player.arrivalTime,player.departureTime);
       if(Number(player.availableFromBlock)!==Number(a.availableFromBlock)||Number(player.availableUntilBlock)!==Number(a.availableUntilBlock))return fail('availability-blocks['+player.name+']');
      }
-     const arrays=['pitchers','catchers','combinedPitchers','combinedCatchers','pitcherGroups','errors','notices','auditFailures'];
+     const arrays=['pitchers','catchers','combinedPitchers','combinedCatchers','pitcherGroups','combinedPitcherGroups','errors','notices','auditFailures'];
      if(!arrays.every(key=>Array.isArray(r[key])))return fail('collection-shape');
      if(r.catchers.length||r.combinedCatchers.length)return fail('unauthorized-catcher-choice');
      if(typeof r.rosterGuidance!=='string'||r.rosterGuidance.trim()!==r.rosterGuidance||!r.rosterGuidance)return fail('roster-guidance');
      if(!r.errors.length)return fail('missing-errors');
      if(!r.candidateNotices||typeof r.candidateNotices!=='object'||Array.isArray(r.candidateNotices))return fail('candidate-notices-shape');
      const proto=Object.getPrototypeOf(r.candidateNotices);if(proto!==Object.prototype&&proto!==null)return fail('candidate-notices-prototype');
-     const labels=new Set([...r.pitchers.map(name=>'Hitting Only: '+name),...r.catchers.map(name=>'Not Catching: '+name),...(r.canExtend?['Block 11']:[]),...r.combinedPitchers.map(name=>'Hitting Only + Block 11: '+name),...r.combinedCatchers.map(name=>'Not Catching + Block 11: '+name),...r.pitcherGroups.map(group=>'Hitting Only: '+group.join(' + '))]);
+     const labels=new Set([...r.pitchers.map(name=>'Hitting Only: '+name),...r.catchers.map(name=>'Not Catching: '+name),...(r.canExtend?['Block 11']:[]),...r.combinedPitchers.map(name=>'Hitting Only + Block 11: '+name),...r.combinedCatchers.map(name=>'Not Catching + Block 11: '+name),...r.pitcherGroups.map(group=>'Hitting Only: '+group.join(' + ')),...r.combinedPitcherGroups.map(group=>'Hitting Only + Block 11: '+group.join(' + '))]);
      const entries=Object.entries(r.candidateNotices);
      if(entries.some(([label,values])=>!labels.has(label)||!Array.isArray(values)||values.some(value=>typeof value!=='string'||value.trim()!==value||!value)))return fail('candidate-notices-values');
      if(entries.length!==labels.size||[...labels].some(label=>!Object.prototype.hasOwnProperty.call(r.candidateNotices,label)))return fail('candidate-notices-coverage');
@@ -6446,17 +6462,17 @@ function bindPractice(){
      if(!['errors','notices','auditFailures'].every(key=>canonical(r[key])))return fail('metadata-canonical');
      if(entries.some(([,values])=>!canonical(values))||entries.some(([label],index)=>index>0&&entries[index-1][0].localeCompare(label)>0))return fail('candidate-notices-canonical');
      const choiceKeys=['pitchers','catchers','combinedPitchers','combinedCatchers'];
-     if(!choiceKeys.every(key=>canonical(r[key])&&r[key].every(name=>verifiedNames.has(name)))||r.pitcherGroups.some(group=>!Array.isArray(group)||group.length<2||group.length>5||new Set(group).size!==group.length||!canonical(group)||group.some(name=>!verifiedNames.has(name))))return fail('choice-canonical');
+     if(!choiceKeys.every(key=>canonical(r[key])&&r[key].every(name=>verifiedNames.has(name)))||[...r.pitcherGroups,...r.combinedPitcherGroups].some(group=>!Array.isArray(group)||group.length<2||group.length>5||new Set(group).size!==group.length||!canonical(group)||group.some(name=>!verifiedNames.has(name))))return fail('choice-canonical');
      const liveRoster=practiceAttendanceRoster(),exact=name=>players.filter(p=>p.name===name).length===1&&liveRoster.filter(p=>p.name===name).length===1;
-     if(!choiceKeys.every(key=>r[key].every(exact)))return fail('choice-identity');
+     if(!choiceKeys.every(key=>r[key].every(exact))||![...r.pitcherGroups,...r.combinedPitcherGroups].every(group=>group.every(exact)))return fail('choice-identity');
      const verifiedByName=new Map(players.map(p=>[p.name,p])),liveByName=new Map(liveRoster.map(p=>[p.name,p]));
      // A Resolution choice is allowed to CHANGE canPitch/canCatch. Validate the
      // player's underlying roster eligibility here, not the current accommodation
      // switch. Otherwise "Hitting Only: Brooklyn" can never be presented because
      // the candidate itself necessarily has canPitch=false.
      const role=(name,type)=>{const v=verifiedByName.get(name),l=liveByName.get(name);return !!v&&!!l&&(type==='pitcher'?v.isPitcher===true&&isPitcherProfile(l):v.isCatcher===true&&positionTokens(l).includes('C'))};
-     if(!r.pitchers.every(name=>role(name,'pitcher'))||!r.combinedPitchers.every(name=>role(name,'pitcher'))||!r.pitcherGroups.every(group=>group.every(name=>role(name,'pitcher')))){
-      const bad=[...r.pitchers,...r.combinedPitchers,...r.pitcherGroups.flat()].filter(name=>!role(name,'pitcher')).map(name=>{const v=verifiedByName.get(name),l=liveByName.get(name);return name+'{vP:'+String(v?.isPitcher)+',vCan:'+String(v?.canPitch)+',lP:'+String(l?.isPitcher)+'}'}).join('|');
+     if(!r.pitchers.every(name=>role(name,'pitcher'))||!r.combinedPitchers.every(name=>role(name,'pitcher'))||!r.pitcherGroups.every(group=>group.every(name=>role(name,'pitcher')))||!r.combinedPitcherGroups.every(group=>group.every(name=>role(name,'pitcher')))){
+      const bad=[...r.pitchers,...r.combinedPitchers,...r.pitcherGroups.flat(),...r.combinedPitcherGroups.flat()].filter(name=>!role(name,'pitcher')).map(name=>{const v=verifiedByName.get(name),l=liveByName.get(name);return name+'{vP:'+String(v?.isPitcher)+',vCan:'+String(v?.canPitch)+',lP:'+String(l?.isPitcher)+'}'}).join('|');
       return fail('pitcher-role-'+bad);
      }
      if(!r.catchers.every(name=>role(name,'catcher'))||!r.combinedCatchers.every(name=>role(name,'catcher')))return fail('catcher-role');
@@ -6562,7 +6578,8 @@ function bindPractice(){
       else if(item.kind==='catcher'&&item.duration===120)verified.catchers.push(item.name);
       else if(item.kind==='extension')verified.canExtend=true;
       else if(item.kind==='pitcher')verified.combinedPitchers.push(item.name);
-      else if(item.kind==='pitcherGroup')verified.pitcherGroups.push(item.names);
+      else if(item.kind==='pitcherGroup'&&item.duration===120)verified.pitcherGroups.push(item.names);
+      else if(item.kind==='pitcherGroup')verified.combinedPitcherGroups.push(item.names);
       else if(item.kind==='catcher')verified.combinedCatchers.push(item.name);
      }
     }catch(error){console.error('HotB Practice Resolution candidate check failed',item.label,error)}
