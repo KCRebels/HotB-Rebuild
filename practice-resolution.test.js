@@ -55,7 +55,7 @@ const availabilityStart=productionSource.indexOf('function practiceAvailability(
 const availabilityEnd=productionSource.indexOf('function practicePlayerModel(',availabilityStart);
 assert.ok(availabilityStart>=0&&availabilityEnd>availabilityStart,'deployed bundle must expose its practice availability calculator');
 const availabilityContext={
- practiceTimeMinutes(value){const match=String(value||'').match(/^(\\d{2}):(\\d{2})$/);return match?Number(match[1])*60+Number(match[2]):null},
+ practiceTimeMinutes(value){const match=String(value||'').match(/^(\d{2}):(\d{2})$/);return match?Number(match[1])*60+Number(match[2]):null},
  practiceEndValue(start,duration){const base=this.practiceTimeMinutes(start);if(base===null)return'';const total=(base+Number(duration))%1440;return String(Math.floor(total/60)).padStart(2,'0')+':'+String(total%60).padStart(2,'0')}
 };
 vm.runInNewContext(productionSource.slice(availabilityStart,availabilityEnd),availabilityContext);
