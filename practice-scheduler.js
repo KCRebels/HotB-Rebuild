@@ -717,13 +717,13 @@
   return [...new Set(errors)];
  }
 
- // Lickel rules: equal whole-minute blocks, optional Live, legal stations only.
+ // Lickel rules: equal-duration 12–15 minute blocks, optional Live, legal stations only.
  function rotationMinutes(duration){return duration/Math.floor(duration/12)}
  function lickelBuild(input,start='18:00',duration=120,opts={}){
   duration=Number(duration);const minutes=opts.blockMinutes||rotationMinutes(duration),B=minutes?Math.round(duration/minutes):0;
   const players=(input||[]).map(p=>({...p,canPitch:!!p.isPitcher&&p.canPitch!==false,canCatch:!!p.isCatcher&&p.canCatch!==false,requiresPitchWarmup:!!p.isPitcher&&p.canPitch!==false&&p.requiresPitchWarmup!==false,availableFromBlock:Number(p.availableFromBlock??0),availableUntilBlock:Number(p.availableUntilBlock??B),prePracticeComplete:!!p.prePracticeComplete}));
   const names=players.map(p=>p.name),N=names.length,errors=[];
-  if(!Number.isInteger(duration)||duration<60||duration>180||!minutes)errors.push('Choose a duration divisible into equal 12–15 minute blocks.');
+  if(!Number.isInteger(duration)||duration<60||duration>180||!minutes)errors.push('Choose a duration from 60–180 minutes that can be divided into equal 12–15 minute blocks.');
   if(N<8)errors.push('At least eight players are required.');
   if(players.some(p=>!Number.isInteger(p.availableFromBlock)||!Number.isInteger(p.availableUntilBlock)||p.availableFromBlock<0||p.availableUntilBlock>B||p.availableUntilBlock<=p.availableFromBlock))errors.push('Invalid player availability.');
   if(names.some(n=>!n||!String(n).trim())||new Set(names).size!==N)errors.push('Every player must have a unique name.');
