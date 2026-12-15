@@ -8,16 +8,15 @@
  const fixedActivities=['Stretch','Tee Work'];
  const pad=value=>String(value).padStart(2,'0');
  function blockTimes(startTime='18:00',durationMinutes=120){
-  const duration=validDuration(durationMinutes),BLOCK_COUNT=Math.ceil(duration/BLOCK_MINUTES);
+  const duration=validDuration(durationMinutes),BLOCK_COUNT=Math.floor(duration/BLOCK_MINUTES),blockMinutes=duration/BLOCK_COUNT;
   const [hour,minute]=String(startTime||'18:00').split(':').map(Number);
   const start=(Number.isFinite(hour)?hour:18)*60+(Number.isFinite(minute)?minute:0);
-  const blockMinutes=BLOCK_MINUTES;
   const label=minutes=>{
-   const normalized=(minutes+1440)%1440,h=Math.floor(normalized/60),m=normalized%60;
+   const totalSeconds=((Math.round(minutes*60)%86400)+86400)%86400,h=Math.floor(totalSeconds/3600),m=Math.floor(totalSeconds%3600/60),seconds=totalSeconds%60;
    const displayHour=h%12||12,period=h<12?'a':'p';
-   return `${displayHour}:${pad(m)}${period}`;
+   return `${displayHour}:${pad(m)}${seconds?':'+pad(seconds):''}${period}`;
   };
-  return Array.from({length:BLOCK_COUNT},(_,index)=>({block:index+1,start:label(start+index*blockMinutes),end:label(start+Math.min(duration,(index+1)*blockMinutes))}));
+  return Array.from({length:BLOCK_COUNT},(_,index)=>({block:index+1,start:label(start+index*blockMinutes),end:label(start+(index+1)*blockMinutes)}));
  }
  function buildSchedule(players,startTime='18:00',durationMinutes=120,options={}){
   // Keep the normal catcher-first policy; try coach-assisted warm-ups only if a short practice cannot otherwise fit required work.
@@ -40,7 +39,7 @@
    }
    return base;
   }
-  const duration=validDuration(durationMinutes),BLOCK_COUNT=Math.ceil(duration/BLOCK_MINUTES);
+  const duration=validDuration(durationMinutes),BLOCK_COUNT=Math.floor(duration/BLOCK_MINUTES);
   const attendees=(players||[]).filter(player=>player&&player.name).map(player=>{
    const from=Math.max(0,Math.min(BLOCK_COUNT,Number(player.availableFromBlock)||0));
    const until=Math.max(from,Math.min(BLOCK_COUNT,Number.isFinite(Number(player.availableUntilBlock))?Number(player.availableUntilBlock):BLOCK_COUNT));
@@ -53,7 +52,7 @@
    return !Number.isInteger(from)||!Number.isInteger(until)||from<0||until<0||from>BLOCK_COUNT||until>BLOCK_COUNT||from>until;
   }).map(player=>player.name);
   const duplicateNames=[...new Set(attendees.map(player=>player.name).filter((name,index,names)=>names.indexOf(name)!==index))];
-  const blockMinutes=BLOCK_MINUTES;
+  const blockMinutes=duration/BLOCK_COUNT;
   const times=blockTimes(startTime,duration),warnings=[],fallbackWarnings=[];
   const schedule=Object.fromEntries(attendees.map(player=>[player.name,Array.from({length:BLOCK_COUNT},(_,block)=>block<player.availableFromBlock||block>=player.availableUntilBlock?{activity:'Not Present'}:null)]));
   const teeBlocks={};
