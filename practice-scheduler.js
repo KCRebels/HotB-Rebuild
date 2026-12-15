@@ -722,13 +722,17 @@
  function rotationMinutes(duration){return duration/Math.floor(duration/12)}
  function lickelBuild(input,start='18:00',duration=120,opts={}){
   duration=Number(duration);const minutes=opts.blockMinutes||rotationMinutes(duration),B=minutes?Math.round(duration/minutes):0;
-  const players=(input||[]).map(p=>({...p,canPitch:!!p.isPitcher&&p.canPitch!==false,canCatch:!!p.isCatcher&&p.canCatch!==false,requiresPitchWarmup:!!p.isPitcher&&p.canPitch!==false&&p.requiresPitchWarmup!==false,availableFromBlock:0,availableUntilBlock:B,prePracticeComplete:!!p.prePracticeComplete}));
+  const players=(input||[]).map(p=>({...p,canPitch:!!p.isPitcher&&p.canPitch!==false,canCatch:!!p.isCatcher&&p.canCatch!==false,requiresPitchWarmup:!!p.isPitcher&&p.canPitch!==false&&p.requiresPitchWarmup!==false,availableFromBlock:Number(p.availableFromBlock??0),availableUntilBlock:Number(p.availableUntilBlock??B),prePracticeComplete:!!p.prePracticeComplete}));
   const names=players.map(p=>p.name),N=names.length,errors=[];
   if(!Number.isInteger(duration)||duration<60||duration>180||!minutes)errors.push('Choose a duration divisible into equal 12–15 minute blocks.');
   if(N<8)errors.push('At least eight players are required.');
+  if(players.some(p=>!Number.isInteger(p.availableFromBlock)||!Number.isInteger(p.availableUntilBlock)||p.availableFromBlock<0||p.availableUntilBlock>B||p.availableUntilBlock<=p.availableFromBlock))errors.push('Invalid player availability.');
   if(names.some(n=>!n||!String(n).trim())||new Set(names).size!==N)errors.push('Every player must have a unique name.');
   const times=minutes?equalTimes(start,duration,minutes):[],pitchers=players.filter(p=>p.canPitch),catchers=players.filter(p=>p.canCatch);
   const empty=()=>({rulesVersion:'lickel-dec14',attendance:N,players,startTime:start,durationMinutes:duration,blockMinutes:minutes,times,schedule:{},blocks:[],liveSessions:[],liveHitterRepeats:[],pitcherRepeats:[],fallbackWarnings:[],frontTossBlocks:[],frontTossAssignments:[],drillStations:0,catcherLoads:[],warnings:[],feasibilityErrors:errors});
+  if(errors.length)return empty();
+  for(const p of players){const needed=(p.prePracticeComplete?0:2)+2+(p.canPitch?1+Number(p.requiresPitchWarmup):0);if(p.availableUntilBlock-p.availableFromBlock<needed)errors.push(p.name+' needs at least '+needed+' attended blocks for required opening, Machine, Front Toss'+(p.canPitch?', and pitching work':'')+'.');}
+  const machineSlots=Array.from({length:B},(_,b)=>players.filter(p=>b>=p.availableFromBlock+(p.prePracticeComplete?0:2)&&b<p.availableUntilBlock).length).reduce((n,k)=>n+Math.min(4,k),0);if(machineSlots<N)errors.push('Machine capacity is '+machineSlots+' player assignments for '+N+' required.');
   if(errors.length)return empty();
   const P=pitchers.length, maxPitch=P===1?3:2, eligible=N-(P===1?1:0);
   const index=new Map(names.map((n,i)=>[n,i])), pids=pitchers.map(p=>index.get(p.name)), cids=catchers.map(p=>index.get(p.name));
@@ -742,7 +746,7 @@
   // Station assignments use scarcity-aware ordering and alternate cyclic tie-breaks.
   function attempt(loads,first,reverse,seed,pattern,cap){
    const grid=Array.from({length:B},row),sessions=[],warnings=[],loadsC=Array(N).fill(0),loadsW=Array(N).fill(0);
-   for(let i=0;i<N;i++)if(!players[i].prePracticeComplete){grid[0][i]=act('Stretch');grid[1][i]=act('Tee Work')}
+   for(let i=0;i<N;i++){const p=players[i];for(let b=0;b<B;b++)if(b<p.availableFromBlock||b>=p.availableUntilBlock)grid[b][i]=act('Not Present');if(!p.prePracticeComplete){grid[p.availableFromBlock][i]=act('Stretch');grid[p.availableFromBlock+1][i]=act('Tee Work')}}
    let at=first;const sequence=reverse?pids.slice().reverse():pids.slice();
    for(const p of sequence){const l=loads[pids.indexOf(p)];for(let j=0;j<l;j++){if(at>=B||grid[at][p])return;grid[at][p]=act('Pitch Live');sessions.push({block:at,pitcher:names[p],catcher:'9Square',hitters:[]});at++}}
    for(const p of sequence){if(!warm(p))continue;const b=sessions.find(x=>x.pitcher===names[p]).block;let placed=false;
@@ -820,9 +824,9 @@
    // Enumerate seeded alternatives; successful rotations are independently audited.
    for(let trial=0;trial<20000;trial++){
     const grid=Array.from({length:B},row),sessions=[],loadsC=Array(N).fill(0),loadsW=Array(N).fill(0);
-    for(let i=0;i<N;i++)if(!players[i].prePracticeComplete){grid[0][i]=act('Stretch');grid[1][i]=act('Tee Work')}
+    for(let i=0;i<N;i++){const p=players[i];for(let b=0;b<B;b++)if(b<p.availableFromBlock||b>=p.availableUntilBlock)grid[b][i]=act('Not Present');if(!p.prePracticeComplete){grid[p.availableFromBlock][i]=act('Stretch');grid[p.availableFromBlock+1][i]=act('Tee Work')}}
     const order=shuffle(pids),first=3+Math.floor(rand()*(B-P-2));let ok=true;
-    for(let j=0;j<P;j++){const p=order[j],b=first+j;grid[b][p]=act('Pitch Live','9Square');sessions.push({block:b,pitcher:names[p],catcher:'9Square',hitters:[]})}
+    for(let j=0;j<P;j++){const p=order[j],b=first+j;if(grid[b][p]){ok=false;break}grid[b][p]=act('Pitch Live','9Square');sessions.push({block:b,pitcher:names[p],catcher:'9Square',hitters:[]})}if(!ok)continue;
     for(const x of sessions){const p=index.get(x.pitcher);if(!warm(p))continue;let placed=false;for(const b of shuffle([x.block-1,x.block-2])){if(b<2||grid[b][p])continue;
      const c=shuffle(cids).find(i=>i!==p&&!grid[b][i]&&loadsW[i]<1);const w=grid[b].filter(e=>e?.activity==='Pitch Warm-Up'),live=sessions.some(z=>z.block===b);
      if(c!==undefined&&rand()<0.5){grid[b][p]=act('Pitch Warm-Up',names[c]);grid[b][c]=act('Catch Warm-Up',names[p]);loadsW[c]++;placed=true;break}
@@ -832,7 +836,7 @@
     if(!ok)continue;
     for(const x of shuffle(sessions)){const p=index.get(x.pitcher),b=x.block,c=shuffle(cids).find(i=>i!==p&&!grid[b][i]&&loadsC[i]<2);if(c!==undefined){x.catcher=names[c];grid[b][c]=act('Catch Live',x.pitcher);loadsC[c]++;grid[b][p].partner=x.catcher}}
     const h=Array(N).fill(0),m=Array(N).fill(0),f=Array(N).fill(0),d=Array(N).fill(0),front=[],config=[];let fours=0,changes=0,last='';
-    for(let b=2;b<B;b++){const x=sessions.find(z=>z.block===b),pool=names.map((_,i)=>i).filter(i=>!grid[b][i]),n=pool.length,choices=[];
+    for(let b=0;b<B;b++){const x=sessions.find(z=>z.block===b),pool=names.map((_,i)=>i).filter(i=>!grid[b][i]),n=pool.length,choices=[];
      for(const M of [0,2,3,4])for(const F of [0,2,3,4,5,6,7,8])for(const H of x?[2,3,4]:[0]){if(x&&M&&F||M+F+H>n||n-M-F-H===1)continue;
       const missM=m.filter(v=>!v).length,missF=f.filter(v=>!v).length,left=B-b-1;
       if(missM-M>left*4||missF-F>left*8)continue;
@@ -868,13 +872,13 @@
   const e=[],players=plan.players||[],names=players.map(p=>p.name),B=plan.times?.length||0,S=plan.schedule||{},sessions=plan.liveSessions||[],P=players.filter(p=>p.canPitch);
   if(players.length<8||new Set(names).size!==names.length||names.some(n=>!n))e.push('Invalid attendance.');
   if(!(plan.blockMinutes>=12&&plan.blockMinutes<=15)||Math.abs(B*plan.blockMinutes-plan.durationMinutes)>1e-7||JSON.stringify(plan.times)!==JSON.stringify(equalTimes(plan.startTime,plan.durationMinutes,plan.blockMinutes)))e.push('Unequal or invalid blocks.');
-  for(const p of players){const a=S[p.name]||[];if(a.length!==B||a.some(x=>!x?.activity))e.push(p.name+': incomplete schedule.');if(!p.prePracticeComplete&&(a[0]?.activity!=='Stretch'||a[1]?.activity!=='Tee Work'))e.push(p.name+': missing opening work.');for(const k of ['Stretch','Tee Work'])if(a.filter(x=>x?.activity===k).length>1)e.push(p.name+': repeated opening work.');if(!a.some(x=>x?.activity==='Machine')||!a.some(x=>x?.activity?.startsWith('Front Toss Lane')))e.push(p.name+': missing Machine or Front Toss.');
+  for(const p of players){const a=S[p.name]||[];if(a.length!==B||a.some(x=>!x?.activity))e.push(p.name+': incomplete schedule.');const from=p.availableFromBlock??0,until=p.availableUntilBlock??B;if(!Number.isInteger(from)||!Number.isInteger(until)||from<0||until>B||until<=from||a.some((x,b)=>(x?.activity==='Not Present')!==(b<from||b>=until)))e.push(p.name+': invalid availability assignments.');if(!p.prePracticeComplete&&(a[from]?.activity!=='Stretch'||a[from+1]?.activity!=='Tee Work'))e.push(p.name+': missing opening work.');for(const k of ['Stretch','Tee Work'])if(a.filter(x=>x?.activity===k).length>1)e.push(p.name+': repeated opening work.');if(!a.some(x=>x?.activity==='Machine')||!a.some(x=>x?.activity?.startsWith('Front Toss Lane')))e.push(p.name+': missing Machine or Front Toss.');
    const live=a.map((x,i)=>x?.activity==='Pitch Live'?i:-1).filter(i=>i>=0);if(p.canPitch?(!live.length||live.length>(P.length===1?3:2)||live.some((b,i)=>i&&b!==live[i-1]+1)):live.length)e.push(p.name+': invalid pitching load.');
    if(p.requiresPitchWarmup&&live.length&&!a.slice(Math.max(0,live[0]-2),live[0]).some(x=>x?.activity==='Pitch Warm-Up'))e.push(p.name+': missing pitching warm-up.');
    if(!p.canCatch&&a.some(x=>x?.activity==='Catch Live'||x?.activity==='Catch Warm-Up'))e.push(p.name+': ineligible catching.');
    if(a.filter(x=>x?.activity==='Catch Live').length>2||a.filter(x=>x?.activity==='Catch Warm-Up').length>1)e.push(p.name+': excessive catching.');
   }
-  for(let b=0;b<B;b++){const groups={},rows=names.map(n=>S[n]?.[b]);for(const x of rows){const k=x?.activity;if(!k)continue;if(!/^(Stretch|Tee Work|Machine|Front Toss Lane [12]|Drill #[1-9]\d*|Pitch Live|Catch Live|Hit Live|Pitch Warm-Up|Catch Warm-Up)$/.test(k))e.push('Invalid station: '+k);groups[k]=(groups[k]||0)+1}
+  for(let b=0;b<B;b++){const groups={},rows=names.map(n=>S[n]?.[b]);for(const x of rows){const k=x?.activity;if(!k)continue;if(!/^(Not Present|Stretch|Tee Work|Machine|Front Toss Lane [12]|Drill #[1-9]\d*|Pitch Live|Catch Live|Hit Live|Pitch Warm-Up|Catch Warm-Up)$/.test(k))e.push('Invalid station: '+k);groups[k]=(groups[k]||0)+1}
    for(const [k,n] of Object.entries(groups))if(/^(Machine|Front Toss Lane|Drill #)/.test(k)&&(n<2||n>4))e.push('Invalid group '+k+' in block '+(b+1));
    const live=sessions.filter(x=>x.block===b);if(live.length>1)e.push('Multiple Live sessions.');if(live.length+Number(!!groups.Machine)+Number(!!(groups['Front Toss Lane 1']||groups['Front Toss Lane 2']))>2)e.push('Tunnel capacity exceeded.');
    if(rows.filter(x=>x?.activity==='Pitch Warm-Up'&&x.partner==='Coach').length>1||rows.filter(x=>x?.activity==='Pitch Warm-Up'&&x.partner==='9Square').length+live.filter(x=>x.catcher==='9Square').length>2)e.push('Warm-up equipment capacity exceeded.');
