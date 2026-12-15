@@ -42,3 +42,57 @@ for(const d of [90,120,150,180])for(const mode of ['full','late','early','mixed'
  cases++;
 }
 console.log('Passed '+cases+' isolated KC Rebels practice scenarios plus timer and recovery assertions.');
+
+
+// Full duration/attendance/role/availability audit using the 14-player Rebels pool.
+// Every selectable duration is tested with 8–14 attendees; role mixes rotate
+// through 1–5 pitchers and 0–3 catchers, including dual-role players. Each
+// schedule either passes the independent validator or returns a clear reason.
+let exhaustiveCases=0,validatedCases=0,rejectedCases=0;
+const selectable=scheduler.supportedDurations();
+for(let di=0;di<selectable.length;di++){
+ const duration=selectable[di],blockMinutes=scheduler.preferredBlockMinutes(duration),blocks=duration/blockMinutes;
+ for(let size=8;size<=14;size++){
+  const offset=(di+size)%roster.length;
+  const group=Array.from({length:size},(_,i)=>({...roster[(offset+i)%roster.length]}));
+  const pitcherTarget=[1,2,3,4,5][(di+size)%5];
+  const catcherTarget=[0,1,2,3][(di+size)%4];
+  group.forEach((p,i)=>{
+   p.isPitcher=i<pitcherTarget;
+   p.canPitch=p.isPitcher;
+   p.requiresPitchWarmup=p.canPitch&&(i%3!==0);
+   p.isCatcher=i>=size-catcherTarget;
+   p.canCatch=p.isCatcher;
+   if(i===size-1&&size>=9&&di%3===0){p.isPitcher=true;p.canPitch=true;p.isCatcher=true;p.canCatch=true;p.requiresPitchWarmup=false}
+   p.prePracticeComplete=(i+di)%7===0;
+   p.availableFromBlock=(i+di)%11===0?1:0;
+   p.availableUntilBlock=(i+di)%13===0?blocks-1:blocks;
+  });
+  const plan=scheduler.buildSchedule(group,'17:30',duration);
+  assert.equal(plan.durationMinutes,duration,'duration sweep must preserve the selected duration');
+  assert.equal(plan.blockMinutes,blockMinutes,'duration sweep must preserve equal block length');
+  assert.equal(plan.times.length,blocks,'duration sweep must preserve the exact block count');
+  assert.equal(plan.players.length,size,'attendance sweep must never drop a player');
+  assert.equal(Object.keys(plan.schedule).length,size,'every attendee must have a schedule row');
+  assert.ok(Object.values(plan.schedule).every(row=>row.length===blocks),'every attendee must have every block');
+  if(!plan.feasibilityErrors.length){
+   assert.deepEqual(scheduler.validate(plan),[],`validated schedule: ${duration} minutes / ${size} players / ${pitcherTarget} pitchers / ${catcherTarget} catchers`);
+   validatedCases++;
+  }else{
+   assert.ok(plan.feasibilityErrors.every(message=>typeof message==='string'&&message.trim()),'every rejected combination must explain why');
+   rejectedCases++;
+  }
+  for(let i=0;i<size;i++){
+   const p=group[i],row=plan.schedule[p.name];
+   if(p.availableFromBlock>0)assert.equal(row[0].activity,'Not Present','late arrivals must not be scheduled before arrival');
+   if(p.availableUntilBlock<blocks)assert.equal(row[blocks-1].activity,'Not Present','early departures must not be scheduled after departure');
+   if(p.prePracticeComplete)assert.ok(row.every(x=>x.activity!=='Stretch'&&x.activity!=='Tee Work'),'completed pre-practice work must not be repeated');
+   if(!p.canPitch)assert.ok(row.every(x=>x.activity!=='Pitch Live'&&x.activity!=='Pitch Warm-Up'),'Hitting Only players must not pitch or warm up');
+   if(!p.canCatch)assert.ok(row.every(x=>x.activity!=='Catch Live'&&x.activity!=='Catch Warm-Up'),'non-catchers must not be assigned catching');
+  }
+  exhaustiveCases++;
+ }
+}
+assert.equal(exhaustiveCases,selectable.length*7,'every supported duration must be tested at every attendance size from 8–14');
+assert.ok(validatedCases>0,'the expanded matrix must include valid, independently audited schedules');
+console.log('Passed '+exhaustiveCases+' expanded duration/attendance/role/availability combinations ('+validatedCases+' valid, '+rejectedCases+' explicitly rejected).');
