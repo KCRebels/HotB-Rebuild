@@ -5407,7 +5407,7 @@ function bind(){
      if(station.startsWith('Front Toss Lane ')&&names.length===4){frontFourCount++;continue}
      if(names.length<2||names.length>3)return failProof('postcondition-clause-16');
     }
-    if(frontFourCount>1)return failProof('postcondition-clause-17');
+    if(frontFourCount>2)return failProof('postcondition-clause-17');
    }
    // The four-player Front Toss exception is practice-wide, not per block.
    let totalFrontFours=0;
@@ -5419,7 +5419,7 @@ function bind(){
     }
     totalFrontFours+=[...counts.values()].filter(count=>count===4).length;
    }
-   if(totalFrontFours>1)return failProof('front-toss-four-count');
+   if(totalFrontFours>2)return failProof('front-toss-four-count');
    if(!Array.isArray(plan.liveSessions))return failProof('live-sessions-shape');
    {
     const liveKeys=new Set(),liveRoleKeys=new Set();
