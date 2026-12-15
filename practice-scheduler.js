@@ -4,18 +4,19 @@
  else root.HotBPracticeScheduler=api;
 })(typeof globalThis!=='undefined'?globalThis:this,function(){
  const DEFAULT_BLOCK_COUNT=10,MAX_BLOCK_COUNT=15,BLOCK_MINUTES=12;
- const validDuration=value=>{const duration=Number(value);return Number.isInteger(duration)&&duration>=60&&duration<=180?duration:120};
+ const preferredBlockMinutes=value=>{const duration=Number(value);if(!Number.isInteger(duration)||duration<60||duration>180)return 0;for(let minutes=12;minutes<=15;minutes++){const count=duration/minutes;if(Number.isInteger(count)&&count>=4&&count<=MAX_BLOCK_COUNT)return minutes}return 0};
+ const supportedDurations=()=>Array.from({length:121},(_,index)=>60+index).filter(duration=>preferredBlockMinutes(duration)>0);
+ const validDuration=value=>{const duration=Number(value);return preferredBlockMinutes(duration)?duration:120};
  const extensionDetails=value=>{
-  const duration=Number(value);
-  if(!Number.isInteger(duration)||duration<60||duration>180)return null;
-  const blockCount=Math.floor(duration/BLOCK_MINUTES),blockMinutes=duration/blockCount,extendedDuration=duration+blockMinutes;
-  if(blockCount<4||blockCount>MAX_BLOCK_COUNT||blockMinutes<12||blockMinutes>15)return null;
-  return {baseDuration:duration,baseBlockCount:blockCount,blockMinutes,extendedDuration,extendedBlockCount:blockCount+1,canExtend:blockCount<MAX_BLOCK_COUNT&&Number.isInteger(extendedDuration)&&extendedDuration<=180};
+  const duration=Number(value),blockMinutes=preferredBlockMinutes(duration);
+  if(!blockMinutes)return null;
+  const blockCount=duration/blockMinutes,extendedDuration=duration+blockMinutes;
+  return {baseDuration:duration,baseBlockCount:blockCount,blockMinutes,extendedDuration,extendedBlockCount:blockCount+1,canExtend:blockCount<MAX_BLOCK_COUNT&&extendedDuration<=180&&preferredBlockMinutes(extendedDuration)===blockMinutes};
  };
  const fixedActivities=['Stretch','Tee Work'];
  const pad=value=>String(value).padStart(2,'0');
  function blockTimes(startTime='18:00',durationMinutes=120,requestedBlockMinutes=null){
-  const duration=validDuration(durationMinutes),defaultCount=Math.floor(duration/BLOCK_MINUTES),defaultMinutes=duration/defaultCount;
+  const duration=Number(durationMinutes),defaultMinutes=preferredBlockMinutes(duration);
   const blockMinutes=requestedBlockMinutes===null||requestedBlockMinutes===undefined?defaultMinutes:Number(requestedBlockMinutes);
   const blockCount=Number.isFinite(blockMinutes)&&blockMinutes>=12&&blockMinutes<=15?Math.round(duration/blockMinutes):0;
   const BLOCK_COUNT=blockCount>=4&&blockCount<=MAX_BLOCK_COUNT&&Math.abs(blockCount*blockMinutes-duration)<1e-7?blockCount:0;
@@ -50,7 +51,7 @@
    }
    return base;
   }
-  const duration=validDuration(durationMinutes),defaultBlockCount=Math.floor(duration/BLOCK_MINUTES),defaultBlockMinutes=duration/defaultBlockCount;
+  const duration=Number(durationMinutes),defaultBlockMinutes=preferredBlockMinutes(duration);
   const requestedBlockMinutes=options.blockMinutes===undefined?defaultBlockMinutes:Number(options.blockMinutes);
   const BLOCK_COUNT=Number.isFinite(requestedBlockMinutes)&&requestedBlockMinutes>=12&&requestedBlockMinutes<=15?Math.round(duration/requestedBlockMinutes):0;
   const validGrid=BLOCK_COUNT>=4&&BLOCK_COUNT<=MAX_BLOCK_COUNT&&Math.abs(BLOCK_COUNT*requestedBlockMinutes-duration)<1e-7;
@@ -727,12 +728,12 @@
  }
 
  // Lickel rules: equal-duration 12–15 minute blocks, optional Live, legal stations only.
- function rotationMinutes(duration){return duration/Math.floor(duration/12)}
+ function rotationMinutes(duration){return preferredBlockMinutes(duration)}
  function lickelBuild(input,start='18:00',duration=120,opts={}){
   duration=Number(duration);const minutes=opts.blockMinutes||rotationMinutes(duration),B=minutes?Math.round(duration/minutes):0;
   const players=(input||[]).map(p=>({...p,canPitch:!!p.isPitcher&&p.canPitch!==false,canCatch:!!p.isCatcher&&p.canCatch!==false,requiresPitchWarmup:!!p.isPitcher&&p.canPitch!==false&&p.requiresPitchWarmup!==false,availableFromBlock:Number(p.availableFromBlock??0),availableUntilBlock:Number(p.availableUntilBlock??B),prePracticeComplete:!!p.prePracticeComplete}));
   const names=players.map(p=>p.name),N=names.length,errors=[];
-  if(!Number.isInteger(duration)||duration<60||duration>180||!minutes)errors.push('Choose a duration from 60–180 minutes that can be divided into equal 12–15 minute blocks.');
+  if(!preferredBlockMinutes(duration)||!minutes)errors.push('Choose a duration from 60–180 minutes that divides evenly into 12-, 13-, 14-, or 15-minute blocks.');
   if(N<8)errors.push('At least eight players are required.');
   if(players.some(p=>!Number.isInteger(p.availableFromBlock)||!Number.isInteger(p.availableUntilBlock)||p.availableFromBlock<0||p.availableUntilBlock>B||p.availableUntilBlock<=p.availableFromBlock))errors.push('Invalid player availability.');
   if(names.some(n=>!n||!String(n).trim())||new Set(names).size!==N)errors.push('Every player must have a unique name.');
@@ -937,5 +938,5 @@
   }return [...new Set(e)];
  }
 
- return {BLOCK_COUNT:DEFAULT_BLOCK_COUNT,DEFAULT_BLOCK_COUNT,MAX_BLOCK_COUNT,BLOCK_MINUTES,validDuration,extensionDetails,blockTimes,buildSchedule,validate,rotationMinutes,equalTimes,lickelBuild,lickelValidate,lickelExtension,lickelResolutions};
+ return {BLOCK_COUNT:DEFAULT_BLOCK_COUNT,DEFAULT_BLOCK_COUNT,MAX_BLOCK_COUNT,BLOCK_MINUTES,validDuration,preferredBlockMinutes,supportedDurations,extensionDetails,blockTimes,buildSchedule,validate,rotationMinutes,equalTimes,lickelBuild,lickelValidate,lickelExtension,lickelResolutions};
 });
