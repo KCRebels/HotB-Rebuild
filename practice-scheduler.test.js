@@ -141,17 +141,17 @@ for(let count=8;count<=14;count++){
    assert.equal(players.length,count,`matrix ${count}/${pitcherCount}/${catcherCount} must preserve all attendees`);
    assert.equal(players.filter(player=>player.isPitcher).length,pitcherCount,`matrix ${count}/${pitcherCount}/${catcherCount} pitcher count must be exact`);
    assert.equal(players.filter(player=>player.isCatcher).length,catcherCount,`matrix ${count}/${pitcherCount}/${catcherCount} catcher count must be exact`);
-   // Exercise every role-count pair on the largest roster, and every roster size
-   // with a representative balanced role mix. Avoid multiplying the scheduler's
-   // full placement search across 168 nearly duplicate fixtures.
-   if(count===14||(pitcherCount===2&&catcherCount===1)){
-    const plan=scheduler.buildSchedule(players,'18:00',120);
-    assert.equal(plan.players.length,count,`matrix ${count}/${pitcherCount}/${catcherCount} must preserve all attendees`);
-    assert.equal(plan.times.length,10,`matrix ${count}/${pitcherCount}/${catcherCount} must preserve the 120-minute block grid`);
-    assert.equal(Object.keys(plan.schedule).length,count,`matrix ${count}/${pitcherCount}/${catcherCount} must retain every schedule row`);
-    if(!plan.feasibilityErrors.length)assert.deepEqual(scheduler.validate(plan),[],`feasible matrix ${count}/${pitcherCount}/${catcherCount} must pass full validation`);
-    if(!pitcherCount)assert.ok(plan.feasibilityErrors.some(error=>error.includes('No pitcher is available')),`matrix ${count}/0/${catcherCount} must report missing Live pitching`);
-   }
+   // Build every role-count pair, not merely a representative sample. A
+   // configuration may be rejected only with explicit feasibility errors; every
+   // accepted schedule must preserve the full roster and pass the independent audit.
+   const plan=scheduler.buildSchedule(players,'18:00',120);
+   assert.equal(plan.players.length,count,`matrix ${count}/${pitcherCount}/${catcherCount} must preserve all attendees`);
+   assert.equal(plan.times.length,10,`matrix ${count}/${pitcherCount}/${catcherCount} must preserve the 120-minute block grid`);
+   assert.equal(Object.keys(plan.schedule).length,count,`matrix ${count}/${pitcherCount}/${catcherCount} must retain every schedule row`);
+   assert.ok(Object.values(plan.schedule).every(row=>row.length===10),`matrix ${count}/${pitcherCount}/${catcherCount} must retain every block for every attendee`);
+   if(!plan.feasibilityErrors.length)assert.deepEqual(scheduler.validate(plan),[],`feasible matrix ${count}/${pitcherCount}/${catcherCount} must pass full validation`);
+   else assert.ok(plan.feasibilityErrors.every(error=>typeof error==='string'&&error.length>0),`infeasible matrix ${count}/${pitcherCount}/${catcherCount} must explain its rejection`);
+   if(!pitcherCount)assert.ok(plan.feasibilityErrors.some(error=>error.includes('No pitcher is available')),`matrix ${count}/0/${catcherCount} must report missing Live pitching`);
    rosterRoleConfigurations++;
   }
  }
