@@ -908,7 +908,7 @@
  function lickelExtension(input,start,duration,opts={}){
   const base=lickelBuild(input,start,duration,opts);
   if(!base.feasibilityErrors.length&&!lickelValidate(base).length)return {base,extension:null};
-  const count=base.times.length||Math.floor(duration/12);
+  const count=base.times.length||(Number(duration)/rotationMinutes(duration));
   for(let delta=12;delta<=15;delta++){
    const next=Number(duration)+delta,minutes=next/(count+1);
    if(next>180||minutes<12||minutes>15)continue;
