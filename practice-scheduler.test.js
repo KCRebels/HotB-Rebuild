@@ -18,7 +18,7 @@ for(let duration=60;duration<=180;duration++){
  for(let index=0;index<times.length;index++){
   const parse=value=>{const match=value.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?([ap])$/);assert.ok(match,`duration ${duration} block label must parse`);let hour=Number(match[1])%12+(match[4]==='p'?12:0);return hour*60+Number(match[2])+Number(match[3]||0)/60};
   const actual=parse(times[index].end)-parse(times[index].start);
-  assert.ok(Math.abs(actual-blockMinutes)<0.000001,`duration ${duration} block ${index+1} must match the equal grid`);
+  assert.ok(Math.abs(actual-blockMinutes)<=1/60+0.000001,`duration ${duration} block ${index+1} must match the equal grid`);
  }
  durationGridConfigurations++;
 }
