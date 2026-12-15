@@ -11,7 +11,7 @@ assert.deepEqual(scheduler.blockTimes('18:00',120,16),[],'block lengths above 15
 assert.deepEqual(scheduler.extensionDetails(120),{baseDuration:120,baseBlockCount:10,blockMinutes:12,extendedDuration:132,extendedBlockCount:11,canExtend:true},'the existing 120-minute extension must remain unchanged');
 assert.equal(scheduler.extensionDetails(168).canExtend,true,'a 168-minute practice can extend by one 12-minute block to 180');
 assert.equal(scheduler.extensionDetails(180).canExtend,false,'the 180-minute maximum cannot be extended');
-assert.equal(scheduler.extensionDetails(179).canExtend,false,'a fractional extension beyond the 180-minute cap must not be offered');
+assert.equal(scheduler.extensionDetails(179),null,'unsupported durations must not be offered for extension');
 assert.equal(scheduler.extensionDetails(61),null,'unsupported durations cannot be extended');
 assert.equal(scheduler.extensionDetails(65).extendedDuration,78,'integer-minute extensions retain the exact equal block length');
 assert.equal(scheduler.extensionDetails(65).canExtend,true,'a valid integer-minute extension may be offered');
