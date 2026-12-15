@@ -4216,17 +4216,17 @@ function practiceResolutionExtraBlockLabel(duration){const details=practiceResol
 function practiceResolutionChoiceLabel(kind,names,duration,extended=false){const suffix=extended?` + ${practiceResolutionExtraBlockLabel(duration)}`:'',label=Array.isArray(names)?names.join(' + '):names;if(kind==='extension')return practiceResolutionExtraBlockLabel(duration);if(kind==='pitcherGroup')return `${names.length} pitchers Hitting Only${suffix}: ${label}`;return `Hitting Only${suffix}: ${label}`}
 function practiceResolutionExtendedPlayers(players,startTime,baseDuration){
  const details=practiceResolutionExtensionDetails(baseDuration);if(!details?.canExtend)return [];
- const base=Number(baseDuration),extendedDuration=details.extendedDuration,sourceBlockCount=Math.floor(base/12);
+ const base=Number(baseDuration),extendedDuration=details.extendedDuration,baseBlockCount=details.baseBlockCount,extendedBlockCount=details.extendedBlockCount;
  const extendedEnd=practiceEndValue(startTime,extendedDuration),originalEnd=practiceEndValue(startTime,base);
  if(practiceTimeMinutes(startTime)===null||practiceTimeMinutes(extendedEnd)===null||practiceTimeMinutes(originalEnd)===null)return [];
  return (players||[]).map(player=>{
   const verifiedDeparture=player.departureTime||originalEnd,sourceAvailability=practiceAvailability(startTime,base,player.arrivalTime,verifiedDeparture);
   if(Number(player.availableFromBlock)!==Number(sourceAvailability.availableFromBlock)||Number(player.availableUntilBlock)!==Number(sourceAvailability.availableUntilBlock))return {...player,availableFromBlock:-1,availableUntilBlock:-1};
-  const stayedThroughOriginalEnd=Number(player.availableUntilBlock)===sourceBlockCount&&verifiedDeparture===originalEnd;
-  const extended={...player,departureTime:stayedThroughOriginalEnd?extendedEnd:player.departureTime};
+  const stayedThroughOriginalEnd=Number(player.availableUntilBlock)===baseBlockCount&&verifiedDeparture===originalEnd;
+  const extended={...player,availableUntilBlock:stayedThroughOriginalEnd?extendedBlockCount:player.availableUntilBlock,departureTime:stayedThroughOriginalEnd?extendedEnd:player.departureTime};
   const availability=practiceAvailability(startTime,extendedDuration,extended.arrivalTime,extended.departureTime,details.blockMinutes);
-  if(Number(availability.availableFromBlock)<0||Number(availability.availableUntilBlock)<0)return {...extended,availableFromBlock:-1,availableUntilBlock:-1};
-  return {...extended,...availability};
+  if(Number(extended.availableFromBlock)!==Number(availability.availableFromBlock)||Number(extended.availableUntilBlock)!==Number(availability.availableUntilBlock))return {...extended,availableFromBlock:-1,availableUntilBlock:-1};
+  return extended;
  });
 }
 function practiceResolutionSignature(players,startTime,durationMinutes){
