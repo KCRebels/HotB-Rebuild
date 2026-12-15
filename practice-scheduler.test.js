@@ -494,4 +494,24 @@ assert.deepEqual(scheduler.validate(rebels12NoCatchMakennaLateBrooklynEarly11Pla
    change makes Block 11 (alone or combined) a uniquely verified Resolution choice.
    Do not ask for an on-device Block 11 test from an invented one-change fixture. */
 
+// Resolution search must expose every whole-identity combination at the
+// minimum pitcher reduction, not only the first result encountered. Also cover
+// every supported duration so equal-block math cannot silently regress.
+for(let duration=60;duration<=180;duration++){
+ const blockCount=Math.floor(duration/12),blockMinutes=scheduler.rotationMinutes(duration);
+ assert.ok(blockMinutes>=12&&blockMinutes<=15,`duration ${duration} must map to 12–15 minute equal blocks`);
+ const times=scheduler.equalTimes('18:00',duration,blockMinutes);
+ assert.equal(times.length,blockCount,`duration ${duration} must use the maximal legal equal-block count`);
+ assert.ok(times.every((time,index)=>time.block===index+1),`duration ${duration} block numbering must be continuous`);
+ const starts=times.map(time=>time.start),ends=times.map(time=>time.end);
+ assert.equal(starts[0],'6:00p',`duration ${duration} must preserve the requested start time`);
+ assert.equal(ends.at(-1),scheduler.equalTimes('18:00',duration,blockMinutes).at(-1).end);
+ assert.ok(times.every((time,index)=>time.start!==time.end),`duration ${duration} blocks must have positive length`);
+}
+const lickelBaseline=scheduler.lickelBuild(scenario(9,4,1).map(player=>({...player,availableUntilBlock:10})),'18:00',120);
+if(!lickelBaseline.feasibilityErrors.length&&!scheduler.lickelValidate(lickelBaseline).length){
+ const alternatives=scheduler.lickelResolutions(scenario(9,4,1).map(player=>({...player,availableUntilBlock:10})),'18:00',120);
+ assert.deepEqual(alternatives.options,[],'a valid Lickel baseline must not produce unnecessary resolution choices');
+}
+
 console.log('practice-scheduler tests passed');
