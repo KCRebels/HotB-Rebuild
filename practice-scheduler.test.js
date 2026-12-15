@@ -494,6 +494,22 @@ assert.deepEqual(scheduler.validate(rebels12NoCatchMakennaLateBrooklynEarly11Pla
    change makes Block 11 (alone or combined) a uniquely verified Resolution choice.
    Do not ask for an on-device Block 11 test from an invented one-change fixture. */
 
+// The production scheduler must partition every supported duration into equal
+// 12–15 minute blocks (including fractional-minute boundaries where required).
+for(let duration=60;duration<=180;duration++){
+ const count=Math.floor(duration/12),minutes=duration/count;
+ const times=scheduler.blockTimes('18:00',duration);
+ assert.equal(times.length,count,`production duration ${duration} must use equal block count`);
+ const starts=times.map(time=>time.start),ends=times.map(time=>time.end);
+ assert.equal(starts[0],'6:00p');
+ assert.equal(times.at(-1).end,scheduler.blockTimes('18:00',duration).at(-1).end);
+ const plan=scheduler.buildSchedule([], '18:00', duration);
+ assert.equal(plan.times.length,count,`buildSchedule duration ${duration} must use equal blocks`);
+ assert.ok(Math.abs(plan.blockMinutes-minutes)<1e-9,`buildSchedule duration ${duration} must expose equal block length`);
+ assert.ok(plan.times.every((time,index)=>time.block===index+1));
+ assert.ok(ends.every((end,index)=>end!==starts[index]),`duration ${duration} must not create zero-length blocks`);
+}
+
 // Resolution search must expose every whole-identity combination at the
 // minimum pitcher reduction, not only the first result encountered. Also cover
 // every supported duration so equal-block math cannot silently regress.
