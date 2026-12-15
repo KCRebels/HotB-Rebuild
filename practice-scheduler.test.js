@@ -136,7 +136,7 @@ function scenario(count,pitchers,catchers){
 
 /* Build-path duration sweep: exercise the complete scheduler at every supported
    integer duration, not only the clock-grid formatter. */
-let durationBuildConfigurations=0,validatedDurationBuilds=0,variedDurationConfigurations=0;
+let durationBuildConfigurations=0,validatedDurationBuilds=0;
 for(let duration=60;duration<=180;duration++){
  const blockCount=scheduler.blockTimes('18:00',duration).length;
  const players=Array.from({length:8},(_,index)=>{
@@ -150,7 +150,6 @@ for(let duration=60;duration<=180;duration++){
  assert.ok(Object.values(result.schedule).every(entries=>entries.length===blockCount),`duration ${duration} must create one row per block for every player`);
  if(!result.feasibilityErrors.length){assert.deepEqual(scheduler.validate(result),[],`duration ${duration} successful build must pass the complete validator`);validatedDurationBuilds++}
  else assert.ok(result.feasibilityErrors.every(error=>typeof error==='string'&&error.length>0),`duration ${duration} must explain every rejected build`);
- if([60,90,120,150,180].includes(duration)){
  const variedPlayers=players.map((player,index)=>({
   ...player,
   ...(index===0?{requiresPitchWarmup:false}:{}),
@@ -168,13 +167,10 @@ for(let duration=60;duration<=180;duration++){
  assert.ok(varied.schedule[variedPlayers[0].name].every(entry=>entry?.activity!=='Pitch Warm-Up'),`duration ${duration} pitcher with warm-up disabled must receive none`);
  if(!varied.feasibilityErrors.length)assert.deepEqual(scheduler.validate(varied),[],`duration ${duration} late/early/pre-practice variant must pass full validation`);
  else assert.ok(varied.feasibilityErrors.every(error=>typeof error==='string'&&error.length>0),`duration ${duration} availability failure must be explained`);
- variedDurationConfigurations++;
- }
  durationBuildConfigurations++;
 }
 assert.equal(durationBuildConfigurations,121,'all 121 duration values must run through buildSchedule');
 assert.ok(validatedDurationBuilds>0,'the duration sweep must include validated schedules');
-assert.equal(variedDurationConfigurations,5,'late/early/pre-practice/warm-up variants must cover five spread durations');
 // Exhaust the approved roster/role dimensions: 8–14 attendees, 0–5 pitchers,
 // and 0–3 catchers. Every combination is built or rejected explicitly; a failed
 // configuration may not silently drop an attendee or produce a malformed plan.
