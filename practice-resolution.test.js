@@ -1,4 +1,5 @@
 const assert=require('node:assert/strict');
+const scheduler=require('./practice-scheduler.js');
 const fs=require('node:fs');
 const vm=require('node:vm');
 const source=fs.readFileSync('./app.js','utf8');
@@ -72,7 +73,7 @@ assert.ok(productionSource.includes("const addPitcherGroups=(size,start,chosen)=
 assert.ok(productionSource.includes("size<=Math.min(5,availablePitchers.length)"),'deployed coach bundle must cap group size');
 assert.ok(productionSource.includes("item.names.length>minimumGroupSize[item.duration]"),'deployed coach bundle must skip redundant larger groups');
 assert.ok(productionSource.includes("![...r.pitcherGroups,...r.combinedPitcherGroups].every(group=>group.every(exactIdentity))"),'deployed coach bundle must recheck exact identities for all selected pitchers');
-assert.ok(productionSource.includes("Math.floor(duration/12)"),'deployed coach availability must use equal-duration blocks');
+assert.ok(productionSource.includes("preferredBlockMinutes"),'deployed coach availability must use preferred whole-minute blocks');
 
 // Execute the deployed availability calculator across every supported duration.
 // Full attendance must span every equal block; one-minute late/early edges must
@@ -81,12 +82,13 @@ const availabilityStart=productionSource.indexOf('function practiceAvailability(
 const availabilityEnd=productionSource.indexOf('function practicePlayerModel(',availabilityStart);
 assert.ok(availabilityStart>=0&&availabilityEnd>availabilityStart,'deployed bundle must expose its practice availability calculator');
 const availabilityContext={
+ window:{HotBPracticeScheduler:scheduler},
  practiceTimeMinutes(value){const match=String(value||'').match(/^(\d{2}):(\d{2})$/);return match?Number(match[1])*60+Number(match[2]):null},
  practiceEndValue(start,duration){const base=availabilityContext.practiceTimeMinutes(start);if(base===null)return'';const total=(base+Number(duration))%1440;return String(Math.floor(total/60)).padStart(2,'0')+':'+String(total%60).padStart(2,'0')}
 };
 vm.runInNewContext(productionSource.slice(availabilityStart,availabilityEnd),availabilityContext);
-for(let duration=60;duration<=180;duration++){
- const blocks=Math.floor(duration/12),end=availabilityContext.practiceEndValue('18:00',duration);
+for(const duration of scheduler.supportedDurations()){
+ const minutes=scheduler.preferredBlockMinutes(duration),blocks=duration/minutes,end=availabilityContext.practiceEndValue('18:00',duration);
  const full=availabilityContext.practiceAvailability('18:00',duration,'18:00',end);
  assert.deepEqual({...full},{availableFromBlock:0,availableUntilBlock:blocks},`deployed availability duration ${duration} must span all equal blocks`);
  const late=availabilityContext.practiceAvailability('18:00',duration,'18:01',end);
