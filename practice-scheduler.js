@@ -528,6 +528,8 @@
   const errors=[],BLOCK_COUNT=Number(plan?.times?.length)||DEFAULT_BLOCK_COUNT;
   if(!plan||BLOCK_COUNT<5||BLOCK_COUNT>MAX_BLOCK_COUNT)errors.push('Schedule has an unsupported number of practice blocks.');
   if(!plan||!Array.isArray(plan.players)||!plan.schedule||typeof plan.schedule!=='object'){errors.push('Practice roster or schedule data is invalid.');return [...new Set(errors)]}
+  const duration=Number(plan.durationMinutes),blockMinutes=Number(plan.blockMinutes);
+  if(!Number.isInteger(duration)||duration<60||duration>180||!Number.isFinite(blockMinutes)||blockMinutes<12||blockMinutes>15||Math.abs(blockMinutes*BLOCK_COUNT-duration)>1e-7||JSON.stringify(plan.times)!==JSON.stringify(blockTimes(plan.startTime,duration)))errors.push('Practice blocks must be equal 12–15 minute intervals matching the requested duration.');
   const playerNames=plan.players.map(player=>player?.name).filter(Boolean);
   if(playerNames.length!==plan.players.length)errors.push('Every attending player must have a name before HotB can verify the practice.');
   if(new Set(playerNames).size!==playerNames.length)errors.push('Practice roster contains duplicate player names.');
