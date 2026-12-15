@@ -2479,10 +2479,10 @@ function practiceAttendanceRoster(){return [...db.roster,...practiceGuestPlayers
 function guestRolePosition(role){return role==='Pitcher'?'P':role==='Catcher'?'C':'UT'}
 function practicePlayerByName(name){return practiceAttendanceRoster().find(player=>player.name===name)}
 function practiceAvailability(startTime,durationMinutes,arrival,departure){
- const start=practiceTimeMinutes(startTime),blockCount=Number(durationMinutes)===132?11:Number(durationMinutes)===120?10:0,blockMinutes=12;
+ const start=practiceTimeMinutes(startTime),duration=Number(durationMinutes),blockCount=Number.isInteger(duration)&&duration>=60&&duration<=180?Math.floor(duration/12):0,blockMinutes=blockCount?duration/blockCount:0;
  const arrive=practiceTimeMinutes(arrival||startTime),leave=practiceTimeMinutes(departure||practiceEndValue(startTime,durationMinutes));
  if(start===null||!blockCount||arrive===null||leave===null)return {availableFromBlock:-1,availableUntilBlock:-1};
- const end=start+blockCount*blockMinutes;
+ const end=start+duration;
  let adjustedArrive=arrive,adjustedLeave=leave;
  const crossesMidnight=end>1440,midnightEnd=crossesMidnight?end-1440:0;
  if(adjustedArrive<start)adjustedArrive=crossesMidnight&&adjustedArrive<=midnightEnd?adjustedArrive+1440:start;
