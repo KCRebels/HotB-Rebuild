@@ -185,6 +185,39 @@ for(let count=8;count<=14;count++){
 }
 assert.equal(rosterRoleConfigurations,168,'all 168 approved roster/role configurations must be exercised');
 
+ // Dual-role matrix: the first pitcher is also a catcher. Exercise every roster
+ // size with a balanced 3P/2C mix, then every pitcher/catcher count on 14 players.
+ let dualRoleConfigurations=0,dualRoleWarmupEnabled=false,dualRoleWarmupDisabled=false;
+ const runDualRole=(count,pitcherCount,catcherCount)=>{
+  const players=Array.from({length:count},(_,index)=>{
+   const isPitcher=index<pitcherCount;
+   const isCatcher=index===0||(index>=pitcherCount&&index<pitcherCount+catcherCount-1);
+   const requiresPitchWarmup=isPitcher&&(index===0?pitcherCount%2===1:true);
+   return {name:`Dual ${count}-P${pitcherCount}-C${catcherCount}-${index+1}`,isPitcher,isCatcher,canPitch:isPitcher,requiresPitchWarmup,canCatch:isCatcher,availableFromBlock:0,availableUntilBlock:10};
+  });
+  assert.equal(players.filter(player=>player.isPitcher).length,pitcherCount);
+  assert.equal(players.filter(player=>player.isCatcher).length,catcherCount);
+  const dual=players[0];
+  assert.ok(dual.isPitcher&&dual.isCatcher,'the same attendee must hold both roles');
+  const plan=scheduler.buildSchedule(players,'18:00',120);
+  assert.equal(plan.players.length,count,'dual-role build must preserve attendance');
+  if(!plan.feasibilityErrors.length){
+   assert.deepEqual(scheduler.validate(plan),[],`dual-role ${count}/${pitcherCount}/${catcherCount} must pass full validation`);
+   assert.ok(plan.liveSessions.every(session=>session.pitcher!==session.catcher),`dual-role ${count}/${pitcherCount}/${catcherCount} may not self-catch`);
+   assert.ok(plan.liveSessions.filter(session=>session.catcher===dual.name).every(session=>session.pitcher!==dual.name),`dual-role ${dual.name} may not catch their own Live session`);
+   if(!dual.requiresPitchWarmup){
+    assert.ok(plan.schedule[dual.name].every(entry=>entry.activity!=='Pitch Warm-Up'),`dual-role ${dual.name} with warm-up disabled must receive no pitching warm-up`);
+    dualRoleWarmupDisabled=true;
+   }else dualRoleWarmupEnabled=true;
+  }else assert.ok(plan.feasibilityErrors.every(error=>typeof error==='string'&&error.length>0),'dual-role infeasibility must be explained');
+  dualRoleConfigurations++;
+ };
+ for(let count=8;count<=14;count++)runDualRole(count,3,2);
+ for(let pitcherCount=1;pitcherCount<=5;pitcherCount++)for(let catcherCount=1;catcherCount<=3;catcherCount++)runDualRole(14,pitcherCount,catcherCount);
+ assert.equal(dualRoleConfigurations,22,'all roster-size and maximum-roster dual-role combinations must be exercised');
+ assert.ok(dualRoleWarmupEnabled&&dualRoleWarmupDisabled,'dual-role matrix must cover both enabled and disabled pitching warm-up');
+
+
 const nineFourOne=scheduler.buildSchedule(scenario(9,4,1));
 assert.deepEqual(nineFourOne.feasibilityErrors,[],'nine players, four pitchers and one catcher should work using 9Square for one live block');
 assert.deepEqual(nineFourOne.liveSessions.map(session=>session.hitters.length).sort(),[2,2,2,3]);
