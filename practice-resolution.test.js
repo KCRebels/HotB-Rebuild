@@ -51,6 +51,15 @@ has("window.HotBPracticeScheduler.validate(plan)","Practice Resolution choices m
 has("modal='practiceResolution'","failed scheduler result must open Practice Resolution");
 
 assert.ok(!productionSource.includes("availableCatchers.forEach(player=>candidateQueue.push({kind:'catcher'"),'deployed coach bundle must not offer Not Catching resolutions');
+ 
+// Larger pitcher groups are redundant whenever a smaller verified subset works.
+const minimumGroups=groups=>groups.filter(group=>!groups.some(other=>other.length<group.length&&other.every(name=>group.includes(name)))).sort((a,b)=>a.join('|').localeCompare(b.join('|')));
+const candidateGroups=[['A','B','C'],['A','B'],['A','C'],['A','B','D'],['B','C']];
+assert.deepEqual(minimumGroups(candidateGroups),[['A','B'],['A','C'],['B','C']],'only minimum-size valid pitcher groups should remain');
+assert.ok(source.includes('const minimumGroups=groups=>groups.filter(group=>!groups.some(other=>other.length<group.length&&other.every(name=>group.includes(name))))'),'app must remove supersets of smaller verified pitcher groups');
+assert.ok(productionSource.includes('const minimumGroups=groups=>groups.filter(group=>!groups.some(other=>other.length<group.length&&other.every(name=>group.includes(name))))'),'deployed coach bundle must remove supersets of smaller verified pitcher groups');
+assert.ok(source.includes('!verified.pitcherGroups.some(base=>base.every(name=>group.includes(name)))'),'a no-extension pitcher group must suppress any extended group containing it');
+
 assert.ok(productionSource.includes("if(r.catchers.length||r.combinedCatchers.length)return false"),'deployed coach bundle must reject persisted catcher opt-outs');
 assert.ok(productionSource.includes("unauthorized-catcher-choice"),'deployed coach transaction seal must reject catcher changes');
 assert.ok(productionSource.includes("combinedPitcherGroups"),'deployed coach bundle must include multi-pitcher Block 11 choices');
