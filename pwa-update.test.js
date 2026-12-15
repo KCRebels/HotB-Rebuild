@@ -12,7 +12,7 @@ assert.match(worker,/CACHE_PREFIX = 'hotb-app-'/,'HotB caches must have an app-o
 assert.match(worker,/CORE_FILES = \[[^\n]*'\.\/manifest\.webmanifest'[^\n]*'\.\/pwa-update\.js'/,'offline core must include the manifest and PWA updater that select the installed build');
 assert.match(worker,/\/\\\/pwa-update\\\.js/,'versioned PWA updater requests must participate in the network-first offline alias strategy');
 assert.match(worker,/manifest\\\.webmanifest/,'versioned manifest requests must participate in the network-first offline alias strategy');
-assert.match(worker,/name\.startsWith\(CACHE_PREFIX\).*name !== CACHE_NAME/,'activation must remove only obsolete HotB caches');
+assert.match(worker,/name\.startsWith\(CACHE_PREFIX\).*name\s*!==\s*CACHE_NAME/,'activation must remove only obsolete HotB caches');
 assert.match(worker,/request\.mode === 'navigate'/,'navigations must have an explicit strategy');
 assert.match(worker,/fetch\(request, \{cache: 'no-store'\}\)/,'online navigations and code must prefer the network');
 assert.match(worker,/cache\.match\(new Request\(new URL\(OFFLINE_SHELL, self\.location\.href\)\.href\)\)/,'navigation must retain an offline app-shell fallback using the canonical absolute cache key');
