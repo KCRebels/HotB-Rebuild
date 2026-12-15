@@ -12,6 +12,7 @@ on:
       - 'practice-resolution-runtime.test.js'
       - 'practice-scheduler.js'
       - 'practice-scheduler.test.js'
+      - 'docs/lickel-practice-resolution-rules.md'
       - 'practice-session.js'
       - 'index.html'
       - 'firestore.rules'
