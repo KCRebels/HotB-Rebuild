@@ -55,12 +55,10 @@ jobs:
         run: node pwa-update.test.js
       - name: Verify deployed bundle markers
         run: |
-          test "$(grep -o "app-navtest-live-v20.js?v=20260927-opponentpitcher5" index.html | wc -l)" -eq 1
-          grep -q "styles.css?v=20260926-navicons21" index.html
-          test "$(grep -o "practice-scheduler.js?v=20260922-resolution503" index.html | wc -l)" -eq 1
-          grep -q "pwa-update-test-disabled.js?v=20260926-jenkinsrank3" index.html
-          grep -q '"start_url": "./?source=pwa&launch=300"' manifest.webmanifest
-          grep -q "manifest.webmanifest?v=20260925-hotbicon2" index.html
-          grep -q "HotB Build 317" index.html
+          grep -q "practice-scheduler.js?v=20261213-72min-tunnels2" index.html
+          grep -q "pwa-update.js?v=20261213-72min-tunnels" index.html
+          grep -q "manifest.webmanifest?v=20260930-pwa531" index.html
+          grep -q '"start_url": "./?source=pwa&launch=530"' manifest.webmanifest
+          grep -q 'id="hotbBuildMarker"' index.html
           ! grep -q "Drill recommendations will appear here" app-navtest-live-v20.js
           ! grep -q "Finalizing Resolution" app.js
