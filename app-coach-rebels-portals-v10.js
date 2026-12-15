@@ -3069,7 +3069,7 @@ function practiceAttendanceRoster(){return [...db.roster,...practiceGuestPlayers
 function guestRolePosition(role){return role==='Pitcher'?'P':role==='Catcher'?'C':'UT'}
 function practicePlayerByName(name){return practiceAttendanceRoster().find(player=>player.name===name)}
 function practiceAvailability(startTime,durationMinutes,arrival,departure){
- const start=practiceTimeMinutes(startTime),duration=Number(durationMinutes)||120,blockMinutes=12,blockCount=Number.isInteger(duration)&&duration>=60&&duration<=180?Math.ceil(duration/blockMinutes):10;
+ const start=practiceTimeMinutes(startTime),duration=Number(durationMinutes),blockCount=Number.isInteger(duration)&&duration>=60&&duration<=180?Math.floor(duration/12):0,blockMinutes=blockCount?duration/blockCount:0;
  const arrive=practiceTimeMinutes(arrival||startTime),leave=practiceTimeMinutes(departure||practiceEndValue(startTime,durationMinutes));
  if(start===null||!blockCount||arrive===null||leave===null)return {availableFromBlock:-1,availableUntilBlock:-1};
  const end=start+duration;
@@ -3077,7 +3077,7 @@ function practiceAvailability(startTime,durationMinutes,arrival,departure){
  const crossesMidnight=end>1440,midnightEnd=crossesMidnight?end-1440:0;
  if(adjustedArrive<start)adjustedArrive=crossesMidnight&&adjustedArrive<=midnightEnd?adjustedArrive+1440:start;
  if(adjustedLeave<start)adjustedLeave=crossesMidnight&&adjustedLeave<=midnightEnd?adjustedLeave+1440:adjustedLeave;
- const availableFromBlock=Math.max(0,Math.min(blockCount,Math.ceil((adjustedArrive-start)/blockMinutes-1e-9))),availableUntilBlock=Math.max(0,Math.min(blockCount,(adjustedLeave>=end?blockCount:Math.floor((Math.min(adjustedLeave,end)-start)/blockMinutes+1e-9))));
+ const availableFromBlock=Math.max(0,Math.min(blockCount,Math.ceil((adjustedArrive-start)/blockMinutes-1e-9))),availableUntilBlock=Math.max(0,Math.min(blockCount,Math.floor((Math.min(adjustedLeave,end)-start)/blockMinutes+1e-9)));
  return {availableFromBlock,availableUntilBlock:Math.max(availableFromBlock,availableUntilBlock)};
 }
 function practicePlayerModel(player,accommodation=null,startTime='18:00',durationMinutes=120){
@@ -5073,6 +5073,7 @@ function practiceResolutionSnapshotIsCurrentAndValid(r=practiceResolution){
  // Require every collection to exist as an array so older/partial snapshots cannot
  // silently acquire default empty choices through the ||[] fallbacks below.
  if(!arrays.every(key=>Array.isArray(r[key])))return false;
+ if(r.catchers.length||r.combinedCatchers.length)return false; // Lickel resolutions may not alter catcher assignments.
  if(typeof r.rosterGuidance!=='string'||r.rosterGuidance.trim()!==r.rosterGuidance||!r.rosterGuidance)return false;
  if(!r.errors.length)return false;
  if(!r.candidateNotices||typeof r.candidateNotices!=='object'||Array.isArray(r.candidateNotices))return false;
@@ -5080,10 +5081,8 @@ function practiceResolutionSnapshotIsCurrentAndValid(r=practiceResolution){
  if(candidatePrototype!==Object.prototype&&candidatePrototype!==null)return false;
  const allowedCandidateLabels=new Set([
   ...r.pitchers.map(name=>'Hitting Only: '+name),
-  ...r.catchers.map(name=>'Not Catching: '+name),
   ...(r.canExtend?['Block 11']:[]),
   ...r.combinedPitchers.map(name=>'Hitting Only + Block 11: '+name),
-  ...r.combinedCatchers.map(name=>'Not Catching + Block 11: '+name)
  ]);
  const candidateNoticeEntries=Object.entries(r.candidateNotices);
  if(candidateNoticeEntries.some(([label,values])=>!allowedCandidateLabels.has(label)||!Array.isArray(values)||values.some(value=>typeof value!=='string'||value.trim()!==value||!value)))return false;
@@ -7113,10 +7112,8 @@ function bindPractice(){
    });
    const candidateQueue=[];
    availablePitchers.forEach(player=>candidateQueue.push({kind:'pitcher',name:player.name,duration:120,label:'Hitting Only: '+player.name}));
-   availableCatchers.forEach(player=>candidateQueue.push({kind:'catcher',name:player.name,duration:120,label:'Not Catching: '+player.name}));
    candidateQueue.push({kind:'extension',name:null,duration:132,label:'Block 11'});
    availablePitchers.forEach(player=>candidateQueue.push({kind:'pitcher',name:player.name,duration:132,label:'Hitting Only + Block 11: '+player.name}));
-   availableCatchers.forEach(player=>candidateQueue.push({kind:'catcher',name:player.name,duration:132,label:'Not Catching + Block 11: '+player.name}));
    const verified={pitchers:[],catchers:[],canExtend:false,combinedPitchers:[],combinedCatchers:[],candidateNotices:{}};
    let candidateIndex=0;
    const verifyCandidate=item=>{
@@ -7136,13 +7133,10 @@ function bindPractice(){
     // Resolution 510: prefer the least invasive verified solution. If the same role
     // change works without Block 11, do not persist/present its extended duplicate.
     verified.combinedPitchers=verified.combinedPitchers.filter(name=>!verified.pitchers.includes(name));
-    verified.combinedCatchers=verified.combinedCatchers.filter(name=>!verified.catchers.includes(name));
     const allowedCandidateLabels=new Set([
      ...verified.pitchers.map(name=>'Hitting Only: '+name),
-     ...verified.catchers.map(name=>'Not Catching: '+name),
      ...(verified.canExtend?['Block 11']:[]),
      ...verified.combinedPitchers.map(name=>'Hitting Only + Block 11: '+name),
-     ...verified.combinedCatchers.map(name=>'Not Catching + Block 11: '+name)
     ]);
     const candidateNotices=Object.fromEntries(Object.entries(verified.candidateNotices).filter(([label])=>allowedCandidateLabels.has(label)).sort(([a],[b])=>a.localeCompare(b)));
     const hasChoice=!!(verified.pitchers.length||verified.catchers.length||verified.canExtend||verified.combinedPitchers.length||verified.combinedCatchers.length);
@@ -7159,12 +7153,12 @@ function bindPractice(){
      if(!r||r!==practiceResolution)return fail('global-transaction');
      if(typeof r.signature!=='string'||!r.signature||r.signature!==currentPracticeResolutionSignature())return fail('source-signature');
      if(typeof r.decisionSignature!=='string'||!r.decisionSignature||r.decisionSignature!==practiceResolutionDecisionSignature(r))return fail('decision-signature');
-     const players=Array.isArray(r.practicePlayers)?r.practicePlayers:[],duration=Number(r.durationMinutes),blockCount=duration>=60&&duration<=180&&duration%12===0?duration/12:0,names=players.map(player=>player?.name),verifiedNames=new Set(names);
+     const players=Array.isArray(r.practicePlayers)?r.practicePlayers:[],duration=Number(r.durationMinutes),blockCount=duration===120?10:duration===132?11:0,names=players.map(player=>player?.name),verifiedNames=new Set(names);
      if(!blockCount||!players.length||names.length!==verifiedNames.size)return fail('verified-identity');
      if(typeof r.canExtend!=='boolean'||r.noPitchersMode!==null)return fail('resolution-shape');
      const clockMinutes=value=>{const m=String(value||'').match(/^(\d{2}):(\d{2})$/);if(!m)return null;const h=Number(m[1]),min=Number(m[2]);return h<24&&min<60?h*60+min:null};
      if(clockMinutes(r.startTime)===null||String(r.startTime)!==String(practiceSetupState.startTime||''))return fail('start-time');
-     if(!(duration>=60&&duration<=180&&duration%12===0))return fail('duration');
+     if(duration!==120)return fail('duration');
      for(const player of players){
       if(!player||String(player.name||'').trim()!==String(player.name||'')||!String(player.name||''))return fail('player-name');
       if(typeof player.isPitcher!=='boolean'||typeof player.isCatcher!=='boolean'||typeof player.isGuest!=='boolean'||typeof player.prePracticeComplete!=='boolean')return fail('player-role-shape['+player.name+']');
@@ -7178,6 +7172,7 @@ function bindPractice(){
      }
      const arrays=['pitchers','catchers','combinedPitchers','combinedCatchers','errors','notices','auditFailures'];
      if(!arrays.every(key=>Array.isArray(r[key])))return fail('collection-shape');
+     if(r.catchers.length||r.combinedCatchers.length)return fail('unauthorized-catcher-choice');
      if(typeof r.rosterGuidance!=='string'||r.rosterGuidance.trim()!==r.rosterGuidance||!r.rosterGuidance)return fail('roster-guidance');
      if(!r.errors.length)return fail('missing-errors');
      if(!r.candidateNotices||typeof r.candidateNotices!=='object'||Array.isArray(r.candidateNotices))return fail('candidate-notices-shape');
