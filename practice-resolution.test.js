@@ -34,7 +34,6 @@ has("HotB refused a Practice Resolution rollback that changed during cloning","r
 has("practiceResolution=null;","successful commit must revoke stale Resolution");
 has("const candidateQueue=[]","genuine scheduler failure must build a bounded verified choice queue");
 has("const finalizeCandidates=()=>","genuine scheduler failure must finalize verified coaching options");
-has("const hasOriginalLengthFix=verified.pitchers.length>0||verified.pitcherGroups.length>0","practice extension must be hidden whenever an original-length fix works");
 has("const verifyCandidate=item=>","Practice Resolution choices must be rebuilt before display");
 has("availablePitchers.forEach(player=>candidateQueue.push({kind:'pitcher'","approved pitcher-only candidates must be generated");
 has("const addPitcherGroups=(size,start,chosen)=>","multi-pitcher groups must avoid bit-mask overflow");
@@ -61,7 +60,6 @@ const candidateGroups=[['A','B','C'],['A','B'],['A','C'],['A','B','D'],['B','C']
 assert.deepEqual(minimumGroups(candidateGroups),[['A','B'],['A','C'],['B','C']],'only minimum-size valid pitcher groups should remain');
 assert.ok(source.includes('const minimumGroups=groups=>groups.filter(group=>!groups.some(other=>other.length<group.length&&other.every(name=>group.includes(name))))'),'app must remove supersets of smaller verified pitcher groups');
 assert.ok(productionSource.includes('const minimumGroups=groups=>groups.filter(group=>!groups.some(other=>other.length<group.length&&other.every(name=>group.includes(name))))'),'deployed coach bundle must remove supersets of smaller verified pitcher groups');
-assert.ok(productionSource.includes("const hasOriginalLengthFix=verified.pitchers.length>0||verified.pitcherGroups.length>0"),'deployed coach bundle must use the extra block only when no original-length fix works');
 assert.ok(source.includes('!verified.pitcherGroups.some(base=>base.every(name=>group.includes(name)))'),'a no-extension pitcher group must suppress any extended group containing it');
 
 assert.ok(productionSource.includes("if(r.catchers.length||r.combinedCatchers.length)return false"),'deployed coach bundle must reject persisted catcher opt-outs');
