@@ -7,8 +7,12 @@
  const validDuration=value=>{const duration=Number(value);return Number.isInteger(duration)&&duration>=60&&duration<=180?duration:120};
  const fixedActivities=['Stretch','Tee Work'];
  const pad=value=>String(value).padStart(2,'0');
- function blockTimes(startTime='18:00',durationMinutes=120){
-  const duration=validDuration(durationMinutes),BLOCK_COUNT=Math.floor(duration/BLOCK_MINUTES),blockMinutes=duration/BLOCK_COUNT;
+ function blockTimes(startTime='18:00',durationMinutes=120,requestedBlockMinutes=null){
+  const duration=validDuration(durationMinutes),defaultCount=Math.floor(duration/BLOCK_MINUTES),defaultMinutes=duration/defaultCount;
+  const blockMinutes=requestedBlockMinutes===null||requestedBlockMinutes===undefined?defaultMinutes:Number(requestedBlockMinutes);
+  const blockCount=Number.isFinite(blockMinutes)&&blockMinutes>=12&&blockMinutes<=15?Math.round(duration/blockMinutes):0;
+  const BLOCK_COUNT=blockCount>=4&&blockCount<=MAX_BLOCK_COUNT&&Math.abs(blockCount*blockMinutes-duration)<1e-7?blockCount:0;
+  if(!BLOCK_COUNT)return [];
   const [hour,minute]=String(startTime||'18:00').split(':').map(Number);
   const start=(Number.isFinite(hour)?hour:18)*60+(Number.isFinite(minute)?minute:0);
   const label=minutes=>{
@@ -39,7 +43,10 @@
    }
    return base;
   }
-  const duration=validDuration(durationMinutes),BLOCK_COUNT=Math.floor(duration/BLOCK_MINUTES);
+  const duration=validDuration(durationMinutes),defaultBlockCount=Math.floor(duration/BLOCK_MINUTES),defaultBlockMinutes=duration/defaultBlockCount;
+  const requestedBlockMinutes=options.blockMinutes===undefined?defaultBlockMinutes:Number(options.blockMinutes);
+  const BLOCK_COUNT=Number.isFinite(requestedBlockMinutes)&&requestedBlockMinutes>=12&&requestedBlockMinutes<=15?Math.round(duration/requestedBlockMinutes):0;
+  const validGrid=BLOCK_COUNT>=4&&BLOCK_COUNT<=MAX_BLOCK_COUNT&&Math.abs(BLOCK_COUNT*requestedBlockMinutes-duration)<1e-7;
   const attendees=(players||[]).filter(player=>player&&player.name).map(player=>{
    const from=Math.max(0,Math.min(BLOCK_COUNT,Number(player.availableFromBlock)||0));
    const until=Math.max(from,Math.min(BLOCK_COUNT,Number.isFinite(Number(player.availableUntilBlock))?Number(player.availableUntilBlock):BLOCK_COUNT));
@@ -52,8 +59,9 @@
    return !Number.isInteger(from)||!Number.isInteger(until)||from<0||until<0||from>BLOCK_COUNT||until>BLOCK_COUNT||from>until;
   }).map(player=>player.name);
   const duplicateNames=[...new Set(attendees.map(player=>player.name).filter((name,index,names)=>names.indexOf(name)!==index))];
-  const blockMinutes=duration/BLOCK_COUNT;
-  const times=blockTimes(startTime,duration),warnings=[],fallbackWarnings=[];
+  const blockMinutes=validGrid?requestedBlockMinutes:defaultBlockMinutes;
+  const times=validGrid?blockTimes(startTime,duration,blockMinutes):[],warnings=[],fallbackWarnings=[];
+  if(!validGrid)feasibilityErrors.push('Practice duration must divide into 4–15 equal blocks of 12–15 minutes each.');
   const schedule=Object.fromEntries(attendees.map(player=>[player.name,Array.from({length:BLOCK_COUNT},(_,block)=>block<player.availableFromBlock||block>=player.availableUntilBlock?{activity:'Not Present'}:null)]));
   const teeBlocks={};
   attendees.forEach(player=>{
@@ -518,10 +526,10 @@
  }
  function validate(plan){
   const errors=[],BLOCK_COUNT=Number(plan?.times?.length)||DEFAULT_BLOCK_COUNT;
-  if(!plan||BLOCK_COUNT<5||BLOCK_COUNT>MAX_BLOCK_COUNT)errors.push('Schedule has an unsupported number of practice blocks.');
+  if(!plan||BLOCK_COUNT<4||BLOCK_COUNT>MAX_BLOCK_COUNT)errors.push('Schedule has an unsupported number of practice blocks.');
   if(!plan||!Array.isArray(plan.players)||!plan.schedule||typeof plan.schedule!=='object'){errors.push('Practice roster or schedule data is invalid.');return [...new Set(errors)]}
   const duration=Number(plan.durationMinutes),blockMinutes=Number(plan.blockMinutes);
-  if(!Number.isInteger(duration)||duration<60||duration>180||!Number.isFinite(blockMinutes)||blockMinutes<12||blockMinutes>15||Math.abs(blockMinutes*BLOCK_COUNT-duration)>1e-7||JSON.stringify(plan.times)!==JSON.stringify(blockTimes(plan.startTime,duration)))errors.push('Practice blocks must be equal 12–15 minute intervals matching the requested duration.');
+  if(!Number.isInteger(duration)||duration<60||duration>180||!Number.isFinite(blockMinutes)||blockMinutes<12||blockMinutes>15||Math.abs(blockMinutes*BLOCK_COUNT-duration)>1e-7||JSON.stringify(plan.times)!==JSON.stringify(blockTimes(plan.startTime,duration,blockMinutes)))errors.push('Practice blocks must be equal 12–15 minute intervals matching the requested duration.');
   const playerNames=plan.players.map(player=>player?.name).filter(Boolean);
   if(playerNames.length!==plan.players.length)errors.push('Every attending player must have a name before HotB can verify the practice.');
   if(new Set(playerNames).size!==playerNames.length)errors.push('Practice roster contains duplicate player names.');
