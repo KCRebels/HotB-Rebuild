@@ -87,6 +87,29 @@ assert.ok(soloPlan.feasibilityErrors.some(error=>error.includes('At least two at
 function scenario(count,pitchers,catchers){
  return Array.from({length:count},(_,index)=>({name:`Scenario ${count}-${index+1}`,isPitcher:index<pitchers,isCatcher:index>=pitchers&&index<pitchers+catchers,canPitch:index<pitchers,requiresPitchWarmup:index<pitchers,canCatch:index>=pitchers&&index<pitchers+catchers,availableFromBlock:0,availableUntilBlock:10}));
 }
+// Exhaust the approved roster/role dimensions: 8–14 attendees, 0–5 pitchers,
+// and 0–3 catchers. Every combination is built or rejected explicitly; a failed
+// configuration may not silently drop an attendee or produce a malformed plan.
+let rosterRoleConfigurations=0;
+for(let count=8;count<=14;count++){
+ for(let pitcherCount=0;pitcherCount<=5;pitcherCount++){
+  for(let catcherCount=0;catcherCount<=3;catcherCount++){
+   const players=Array.from({length:count},(_,index)=>{
+    const isPitcher=index<pitcherCount,isCatcher=index>=count-catcherCount;
+    return {name:`Matrix ${count}-P${pitcherCount}-C${catcherCount}-${index+1}`,isPitcher,isCatcher,canPitch:isPitcher,requiresPitchWarmup:isPitcher,canCatch:isCatcher,availableFromBlock:0,availableUntilBlock:10};
+   });
+   const plan=scheduler.buildSchedule(players,'18:00',120);
+   assert.equal(plan.players.length,count,`matrix ${count}/${pitcherCount}/${catcherCount} must preserve all attendees`);
+   assert.equal(plan.times.length,10,`matrix ${count}/${pitcherCount}/${catcherCount} must preserve the 120-minute block grid`);
+   assert.equal(Object.keys(plan.schedule).length,count,`matrix ${count}/${pitcherCount}/${catcherCount} must retain every schedule row`);
+   if(!plan.feasibilityErrors.length)assert.deepEqual(scheduler.validate(plan),[],`feasible matrix ${count}/${pitcherCount}/${catcherCount} must pass full validation`);
+   if(!pitcherCount)assert.ok(plan.feasibilityErrors.some(error=>error.includes('No pitcher is available')),`matrix ${count}/0/${catcherCount} must report missing Live pitching`);
+   rosterRoleConfigurations++;
+  }
+ }
+}
+assert.equal(rosterRoleConfigurations,168,'all 168 approved roster/role configurations must be exercised');
+
 const nineFourOne=scheduler.buildSchedule(scenario(9,4,1));
 assert.deepEqual(nineFourOne.feasibilityErrors,[],'nine players, four pitchers and one catcher should work using 9Square for one live block');
 assert.deepEqual(nineFourOne.liveSessions.map(session=>session.hitters.length).sort(),[2,2,2,3]);
