@@ -5993,7 +5993,7 @@ function bind(){
     // roster-role tests used to keep the verified choice current.
     if(role==='pitcher'&&(verifiedPlayer.isPitcher!==true||verifiedPlayer.canPitch!==true||!isPitcherProfile(livePlayer)))return null;
     if(role==='catcher'&&(verifiedPlayer.isCatcher!==true||verifiedPlayer.canCatch!==true||!positionTokens(livePlayer).includes('C')))return null;
-   }else if(name!==null||!withBlock11)return null;
+   }}else if(name!==null||!withBlock11)return null;
    const expected=expectedResolutionState(role,name,withBlock11,snapshot);
    if(!expected)return null;
    if(withBlock11){
