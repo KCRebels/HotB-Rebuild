@@ -20,9 +20,9 @@ has("HotB Practice Resolution rebuild lost its draft authorization","lost rebuil
 has("HotB ignored a stale Practice Resolution rebuild callback","stale rebuild ownership must fail closed");
 has("practiceResolutionApplyDraftId=null;practiceResolutionApplyOwnedDraftId=null;practiceResolutionApplyToken=null;practiceResolution=null;","workspace teardown must clear Resolution identity");
 has("savedResolutionBytes!==liveResolutionBytes","restored Resolution must exactly match persisted bytes");
-has("Number(r.durationMinutes)!==120||Number(setup.durationMinutes)!==120","rollback source must remain the failed 120-minute setup");
-has("if(duration!==120)return false;","persisted Resolution source must remain 120 minutes");
-has("if(durationMinutes===132&&!practiceResolutionApplyDraftId)","Block 11 must require Apply authorization");
+has("Number(setup.durationMinutes)!==Number(r.durationMinutes)","rollback must preserve the selected base duration");
+has("if(!practiceDurationIsValid(duration))return false;","persisted Resolution must accept supported base durations");
+has("if(!practiceDurationIsValid(durationMinutes))","manual setup must accept supported base durations");
 has("HotB Practice Resolution restart recovery changed the resolved setup identity","restart recovery must preserve resolved setup identity");
 has("HotB practice persistence changed the session during save","save-time mutation must be rejected");
 has("savedNames.some((name,index)=>name!==liveNames[index])","restart recovery must preserve attendee order");
