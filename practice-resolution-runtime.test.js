@@ -1,6 +1,35 @@
 const assert=require('node:assert/strict');
 const scheduler=require('./practice-scheduler.js');
 const session=require('./practice-session.js');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const appSource=fs.readFileSync('./app.js','utf8');
+const appContext={
+ window:{HotBPracticeScheduler:scheduler},
+ practiceTimeMinutes(value){const match=String(value||'').match(/^(\\d{2}):(\\d{2})$/);return match?Number(match[1])*60+Number(match[2]):null},
+ practiceEndValue(start,duration){const base=this.practiceTimeMinutes(start);if(base===null)return'';const total=(base+Number(duration))%1440;return String(Math.floor(total/60)).padStart(2,'0')+':'+String(total%60).padStart(2,'0')}
+};
+const availabilityStart=appSource.indexOf('function practiceAvailability('),availabilityEnd=appSource.indexOf('function practicePlayerModel(',availabilityStart);
+const extensionStart=appSource.indexOf('function practiceDurationIsValid('),extensionEnd=appSource.indexOf('function practiceResolutionSignature(',extensionStart);
+assert.ok(availabilityStart>=0&&availabilityEnd>availabilityStart&&extensionStart>=0&&extensionEnd>extensionStart,'production duration and extension helpers must be present');
+vm.runInNewContext(appSource.slice(availabilityStart,availabilityEnd),appContext);
+vm.runInNewContext(appSource.slice(extensionStart,extensionEnd),appContext);
+for(const baseDuration of [65,70,120,156,168]){
+ const details=appContext.practiceResolutionExtensionDetails(baseDuration);
+ assert.equal(details.canExtend,true,baseDuration+' must expose its exact one-block extension');
+ const end=appContext.practiceEndValue('18:00',baseDuration),baseCount=details.baseBlockCount;
+ const source=[{name:'Full attendance',availableFromBlock:0,availableUntilBlock:baseCount,arrivalTime:'18:00',departureTime:end}];
+ const result=appContext.practiceResolutionExtendedPlayers(source,'18:00',baseDuration);
+ assert.equal(result.length,1,'extended roster must preserve attendance');
+ assert.equal(result[0].availableUntilBlock,details.extendedBlockCount,'the player must gain exactly one equal-duration block');
+ assert.equal(result[0].departureTime,appContext.practiceEndValue('18:00',details.extendedDuration),'the departure clock must move to the extended end');
+ const plan=scheduler.buildSchedule(roster(9,2,2).map(p=>({...p,availableUntilBlock:details.extendedBlockCount,departureTime:appContext.practiceEndValue('18:00',details.extendedDuration)})),'18:00',details.extendedDuration,{blockMinutes:details.blockMinutes});
+ assert.equal(plan.blockMinutes,details.blockMinutes,'the scheduler must preserve the base block length when adding a block');
+ assert.equal(plan.times.length,details.extendedBlockCount,'the extended plan must contain exactly one additional block');
+}
+assert.equal(appContext.practiceResolutionExtensionDetails(180).canExtend,false,'maximum duration must not extend');
+assert.equal(appContext.practiceResolutionExtensionDetails(61).canExtend,false,'fractional-minute extension must not be offered');
+
 
 function roster(count=13,pitchers=2,catchers=2){
  return Array.from({length:count},(_,index)=>({
