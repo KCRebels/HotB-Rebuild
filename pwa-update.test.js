@@ -13,9 +13,9 @@ assert.match(worker,/CORE_FILES = \[[^\n]*'\.\/manifest\.webmanifest'[^\n]*'\.\/
 assert.match(worker,/\/\\\/pwa-update\\\.js/,'versioned PWA updater requests must participate in the network-first offline alias strategy');
 assert.match(worker,/manifest\\\.webmanifest/,'versioned manifest requests must participate in the network-first offline alias strategy');
 assert.match(worker,/name\.startsWith\(CACHE_PREFIX\).*name\s*!==\s*CACHE_NAME/,'activation must remove only obsolete HotB caches');
-assert.match(worker,/request\.mode === 'navigate'/,'navigations must have an explicit strategy');
-assert.match(worker,/fetch\(request, \{cache: 'no-store'\}\)/,'online navigations and code must prefer the network');
-assert.match(worker,/cache\.match\(new Request\(new URL\(OFFLINE_SHELL, self\.location\.href\)\.href\)\)/,'navigation must retain an offline app-shell fallback using the canonical absolute cache key');
+assert.match(worker,/request\.mode\s*===\s*'navigate'/,'navigations must have an explicit strategy');
+assert.match(worker,/fetch\(request,\s*\{\s*cache:\s*'no-store'\s*\}\)/,'online navigations and code must prefer the network');
+assert.match(worker,/cache\.match\(new Request\(new URL\(OFFLINE_SHELL,\s*self\.location\.href\)\.href\)\)/,'navigation must retain an offline app-shell fallback using the canonical absolute cache key');
 assert.match(worker,/self\.skipWaiting\(\)/,'new workers must activate without remaining stuck waiting');
 assert.match(worker,/self\.clients\.claim\(\)/,'new workers must take control of open clients');
 assert.doesNotMatch(worker,/\blocalStorage\b|\bindexedDB\b|\bdeleteDatabase\b/,'service-worker executable source must not access or delete application data stores');
