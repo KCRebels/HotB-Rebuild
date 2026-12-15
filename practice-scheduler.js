@@ -61,7 +61,6 @@
   const duplicateNames=[...new Set(attendees.map(player=>player.name).filter((name,index,names)=>names.indexOf(name)!==index))];
   const blockMinutes=validGrid?requestedBlockMinutes:defaultBlockMinutes;
   const times=validGrid?blockTimes(startTime,duration,blockMinutes):[],warnings=[],fallbackWarnings=[];
-  if(!validGrid)feasibilityErrors.push('Practice duration must divide into 4–15 equal blocks of 12–15 minutes each.');
   const schedule=Object.fromEntries(attendees.map(player=>[player.name,Array.from({length:BLOCK_COUNT},(_,block)=>block<player.availableFromBlock||block>=player.availableUntilBlock?{activity:'Not Present'}:null)]));
   const teeBlocks={};
   attendees.forEach(player=>{
@@ -75,6 +74,7 @@
   });
   const isOpen=(player,block)=>block>=0&&block<BLOCK_COUNT&&schedule[player.name][block]===null&&block>(teeBlocks[player.name]??-1);
   const feasibilityErrors=[];
+  if(!validGrid)feasibilityErrors.push('Practice duration must divide into 4–15 equal blocks of 12–15 minutes each.');
   if(unnamedCount)feasibilityErrors.push('Every attending player must have a name before HotB can build safely.');
   if(invalidAvailability.length)feasibilityErrors.push(`Practice has invalid availability for: ${[...new Set(invalidAvailability)].join(', ')}. Correct the arrival/departure information before building.`);
   if(duplicateNames.length)feasibilityErrors.push(`Practice has duplicate player names: ${duplicateNames.join(', ')}. Each attendee must be uniquely identified before HotB can build safely.`);
