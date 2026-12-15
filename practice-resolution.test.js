@@ -36,6 +36,13 @@ has("const candidateQueue=[]","genuine scheduler failure must build a bounded ve
 has("const finalizeCandidates=()=>","genuine scheduler failure must finalize verified coaching options");
 has("const verifyCandidate=item=>","Practice Resolution choices must be rebuilt before display");
 has("availablePitchers.forEach(player=>candidateQueue.push({kind:'pitcher'","approved pitcher-only candidates must be generated");
+has("for(let mask=1;mask<(1<<availablePitchers.length);mask++)","every multi-pitcher combination must be checked");
+has("kind:'pitcherGroup'","multi-pitcher combinations must be rebuilt by the scheduler");
+has("combinedPitcherGroups","multi-pitcher choices must include Block 11 alternatives");
+has("applyPracticePitcherGroupResolution","multi-pitcher Apply must be available");
+has("applyPracticeCombinedPitcherGroupResolution","multi-pitcher plus Block 11 Apply must be available");
+has("expected.role==='pitchers'?expected.names.includes(player.name)","the Apply proof must authorize every pitcher in a selected group");
+has("!r.pitcherGroups.every(group=>group.every(name=>roleCorrect(name,'pitcher')))||!r.combinedPitcherGroups.every(group=>group.every(name=>roleCorrect(name,'pitcher')))","saved group choices must revalidate every pitcher's roster role");
 assert.ok(!source.includes("availableCatchers.forEach(player=>candidateQueue.push({kind:'catcher'"),'Not Catching must never be offered as a Lickel resolution');
 has("if(r.catchers.length||r.combinedCatchers.length)return false","persisted Lickel resolutions must reject all catcher opt-outs");
 has("unauthorized-catcher-choice","the transaction seal must reject unauthorized catcher changes");
