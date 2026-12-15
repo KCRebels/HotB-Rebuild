@@ -4,7 +4,7 @@
  else root.HotBPracticeScheduler=api;
 })(typeof globalThis!=='undefined'?globalThis:this,function(){
  const DEFAULT_BLOCK_COUNT=10,MAX_BLOCK_COUNT=15,BLOCK_MINUTES=12;
- const validDuration=value=>{const duration=Number(value);return Number.isFinite(duration)&&duration>=60&&duration<=180?duration:120};
+ const validDuration=value=>{const duration=Number(value);return Number.isInteger(duration)&&duration>=60&&duration<=180?duration:120};
  const extensionDetails=value=>{
   const duration=Number(value);
   if(!Number.isInteger(duration)||duration<60||duration>180)return null;
@@ -23,9 +23,9 @@
   const [hour,minute]=String(startTime||'18:00').split(':').map(Number);
   const start=(Number.isFinite(hour)?hour:18)*60+(Number.isFinite(minute)?minute:0);
   const label=minutes=>{
-   const totalMilliseconds=((Math.round(minutes*60000)%86400000)+86400000)%86400000,h=Math.floor(totalMilliseconds/3600000),m=Math.floor(totalMilliseconds%3600000/60000),seconds=Math.floor(totalMilliseconds%60000/1000),milliseconds=totalMilliseconds%1000;
-   const displayHour=h%12||12,period=h<12?'a':'p',secondLabel=seconds||milliseconds?':'+pad(seconds)+(milliseconds?'.'+String(milliseconds).padStart(3,'0'):''):'';
-   return `${displayHour}:${pad(m)}${secondLabel}${period}`;
+   const totalSeconds=((Math.round(minutes*60)%86400)+86400)%86400,h=Math.floor(totalSeconds/3600),m=Math.floor(totalSeconds%3600/60),seconds=totalSeconds%60;
+   const displayHour=h%12||12,period=h<12?'a':'p';
+   return `${displayHour}:${pad(m)}${seconds?':'+pad(seconds):''}${period}`;
   };
   return Array.from({length:BLOCK_COUNT},(_,index)=>({block:index+1,start:label(start+index*blockMinutes),end:label(start+(index+1)*blockMinutes)}));
  }
