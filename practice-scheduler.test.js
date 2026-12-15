@@ -24,6 +24,33 @@ for(let duration=60;duration<=180;duration++){
 }
 assert.equal(durationGridConfigurations,121,'all integer durations from 60 through 180 minutes must be exercised');
 
+ // Enumerate every mathematically valid (duration, block-count) pair, not
+ // just the scheduler's preferred maximum-count grid. This includes four-block
+ // 60-minute / 15-minute configurations and alternate grids such as 120/8x15.
+ let equalBlockConfigurations=0,verifiedEqualBlockBuilds=0;
+ for(let duration=60;duration<=180;duration++){
+  for(let blockCount=4;blockCount<=15;blockCount++){
+   const blockMinutes=duration/blockCount;
+   if(blockMinutes<12||blockMinutes>15)continue;
+   const times=scheduler.blockTimes('18:00',duration,blockMinutes);
+   assert.equal(times.length,blockCount,`duration ${duration} with ${blockCount} blocks must be represented exactly`);
+   assert.ok(times.every((time,index)=>time.block===index+1),`duration ${duration} block numbering must be continuous`);
+   const roster=Array.from({length:8},(_,index)=>{
+    const pitcher=index<2,catcher=index===2;
+    return {name:`Grid ${duration}-${blockCount} Player ${index+1}`,isPitcher:pitcher,isCatcher:catcher,canPitch:pitcher,requiresPitchWarmup:pitcher,canCatch:catcher,prePracticeComplete:true,availableFromBlock:0,availableUntilBlock:blockCount};
+   });
+   const built=scheduler.buildSchedule(roster,'18:00',duration,{blockMinutes});
+   assert.equal(built.blockMinutes,blockMinutes,`duration ${duration} grid must retain its requested block length`);
+   assert.equal(built.times.length,blockCount,`duration ${duration} grid build must retain its requested block count`);
+   assert.ok(Object.values(built.schedule).every(row=>row.length===blockCount),`duration ${duration} grid build must preserve every block row`);
+   if(!built.feasibilityErrors.length){assert.deepEqual(scheduler.validate(built),[],`valid duration ${duration} / ${blockCount}-block build must pass full audit`);verifiedEqualBlockBuilds++}
+   else assert.ok(built.feasibilityErrors.every(error=>typeof error==='string'&&error.length>0),`duration ${duration} / ${blockCount}-block failure must be explained`);
+   equalBlockConfigurations++;
+  }
+ }
+ assert.ok(equalBlockConfigurations>300,'all mathematically valid 12–15 minute equal-block configurations must be exercised');
+ assert.ok(verifiedEqualBlockBuilds>0,'at least one alternate equal-block configuration must produce an audited schedule');
+
 assert.equal(plan.schedule['Full Player'][0].activity,'Stretch');
 assert.equal(plan.schedule['Full Player'][1].activity,'Tee Work');
 assert.equal(plan.schedule['Late Player'][3].activity,'Stretch');
