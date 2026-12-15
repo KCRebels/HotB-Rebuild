@@ -520,7 +520,7 @@ for(let duration=60;duration<=180;duration++){
  assert.equal(times.length,blockCount,`duration ${duration} must use the maximal legal equal-block count`);
  assert.ok(times.every((time,index)=>time.block===index+1),`duration ${duration} block numbering must be continuous`);
  const starts=times.map(time=>time.start),ends=times.map(time=>time.end);
- const clockSeconds=label=>{const match=String(label).match(/^(\\d+):(\\d{2})(?::(\\d{2}))?([ap])$/);assert.ok(match,`invalid equal-block time label: ${label}`);let hour=Number(match[1])%12;if(match[4]==='p')hour+=12;return hour*3600+Number(match[2])*60+Number(match[3]||0)};
+ const clockSeconds=label=>{const match=String(label).match(/^(\d+):(\d{2})(?::(\d{2}))?([ap])$/);assert.ok(match,`invalid equal-block time label: ${label}`);let hour=Number(match[1])%12;if(match[4]==='p')hour+=12;return hour*3600+Number(match[2])*60+Number(match[3]||0)};
  assert.equal(starts[0],'6:00p',`duration ${duration} must preserve the requested start time`);
  const expectedEndMinute=(18*60+duration)%1440,expectedEndHour=Math.floor(expectedEndMinute/60);
  assert.equal(ends.at(-1),`${expectedEndHour%12||12}:${String(expectedEndMinute%60).padStart(2,'0')}${expectedEndHour<12?'a':'p'}`,`duration ${duration} must end at the requested duration`);
