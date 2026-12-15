@@ -21,14 +21,6 @@ assert.ok(scheduler.validate(invalid).some(error=>error.includes('Tee Work outsi
 const standardRoster=Array.from({length:13},(_,index)=>({name:`Player ${index+1}`,isPitcher:index<5,isCatcher:index===5||index===6,canPitch:index<5,requiresPitchWarmup:index<5,canCatch:index===5||index===6,availableFromBlock:0,availableUntilBlock:10}));
 
 // Exact current KC Rebels 13-player role mix regression.
-const dualRoleRebels=rebels13.map(player=>player.name==='Aniesa Rohleder'?{...player,isCatcher:true,canCatch:true,requiresPitchWarmup:false}:player);
-const dualRolePlan=scheduler.buildSchedule(dualRoleRebels,'18:00',120);
-assert.deepEqual(dualRolePlan.feasibilityErrors,[],'a dual pitcher/catcher role must remain schedulable');
-assert.deepEqual(scheduler.validate(dualRolePlan),[],'dual-role assignments must pass the complete audit');
-assert.ok(dualRolePlan.schedule['Aniesa Rohleder'].some(entry=>entry.activity==='Pitch Live'),'dual-role player must retain pitching eligibility');
-assert.ok(dualRolePlan.schedule['Aniesa Rohleder'].every(entry=>entry.activity!=='Pitch Warm-Up'),'pitcher with warm-up disabled must not receive a pitching warm-up');
-assert.ok(dualRolePlan.liveSessions.every(session=>session.pitcher!==session.catcher),'a dual-role pitcher may not catch their own Live session');
-assert.ok(dualRolePlan.liveSessions.filter(session=>session.catcher==='Aniesa Rohleder').every(session=>session.pitcher!=='Aniesa Rohleder'),'a dual-role player may not be pitcher and catcher in the same block');
  This is the production
 // roster shape that exposed the Practice Resolution stall: five pitchers, two
 // catchers, all present for the full ten blocks. The scheduler must solve it
@@ -56,6 +48,15 @@ assert.equal(rebels13Plan.players.length,13,'the full-roster regression may not 
 assert.ok(rebels13Plan.liveSessions.length>=5,'all five available Rebels pitchers must receive live work');
 assert.ok(rebels13Plan.liveSessions.every(session=>session.hitters.length>=2&&session.hitters.length<=3),'every full-roster live session must retain 2-3 hitters');
 assert.ok(Object.values(rebels13Plan.schedule).every(entries=>entries.length===10),'every full-roster player must receive all ten schedule rows');
+
+const dualRoleRebels=rebels13.map(player=>player.name==='Aniesa Rohleder'?{...player,isCatcher:true,canCatch:true,requiresPitchWarmup:false}:player);
+const dualRolePlan=scheduler.buildSchedule(dualRoleRebels,'18:00',120);
+assert.deepEqual(dualRolePlan.feasibilityErrors,[],'a dual pitcher/catcher role must remain schedulable');
+assert.deepEqual(scheduler.validate(dualRolePlan),[],'dual-role assignments must pass the complete audit');
+assert.ok(dualRolePlan.schedule['Aniesa Rohleder'].some(entry=>entry.activity==='Pitch Live'),'dual-role player must retain pitching eligibility');
+assert.ok(dualRolePlan.schedule['Aniesa Rohleder'].every(entry=>entry.activity!=='Pitch Warm-Up'),'pitcher with warm-up disabled must not receive a pitching warm-up');
+assert.ok(dualRolePlan.liveSessions.every(session=>session.pitcher!==session.catcher),'a dual-role pitcher may not catch their own Live session');
+assert.ok(dualRolePlan.liveSessions.filter(session=>session.catcher==='Aniesa Rohleder').every(session=>session.pitcher!=='Aniesa Rohleder'),'a dual-role player may not be pitcher and catcher in the same block');
 
 const standardPlan=scheduler.buildSchedule(standardRoster);
 assert.deepEqual(standardPlan.feasibilityErrors,[]);
