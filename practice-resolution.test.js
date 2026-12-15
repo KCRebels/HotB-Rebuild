@@ -35,6 +35,8 @@ has("const finalizeCandidates=()=>","genuine scheduler failure must finalize ver
 has("const verifyCandidate=item=>","Practice Resolution choices must be rebuilt before display");
 has("availablePitchers.forEach(player=>candidateQueue.push({kind:'pitcher'","approved pitcher-only candidates must be generated");
 assert.ok(!source.includes("availableCatchers.forEach(player=>candidateQueue.push({kind:'catcher'"),'Not Catching must never be offered as a Lickel resolution');
+has("if(r.catchers.length||r.combinedCatchers.length)return false","persisted Lickel resolutions must reject all catcher opt-outs");
+has("unauthorized-catcher-choice","the transaction seal must reject unauthorized catcher changes");
 assert.ok(!source.includes("label:'Not Catching: '+player.name"),'unapproved Not Catching candidates must not enter verification');
 has("window.HotBPracticeScheduler.validate(plan)","Practice Resolution choices must pass the full validator");
 has("modal='practiceResolution'","failed scheduler result must open Practice Resolution");
