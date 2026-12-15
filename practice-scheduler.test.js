@@ -164,7 +164,7 @@ for(let duration=60;duration<=180;duration++){
  assert.equal(varied.schedule[variedPlayers[6].name][2].activity,'Tee Work',`duration ${duration} late arrival must complete Tee Work second`);
  assert.equal(varied.schedule[variedPlayers[7].name][blockCount-1].activity,'Not Present',`duration ${duration} early departure must not receive an unavailable block`);
  assert.ok(varied.schedule[variedPlayers[5].name].every(entry=>entry?.activity!=='Stretch'&&entry?.activity!=='Tee Work'),`duration ${duration} pre-practice completion must suppress opening work`);
- assert.ok(varied.schedule[variedPlayers[0].name].every(entry=>entry.activity!=='Pitch Warm-Up'),`duration ${duration} pitcher with warm-up disabled must receive none`);
+ assert.ok(varied.schedule[variedPlayers[0].name].every(entry=>entry?.activity!=='Pitch Warm-Up'),`duration ${duration} pitcher with warm-up disabled must receive none`);
  if(!varied.feasibilityErrors.length)assert.deepEqual(scheduler.validate(varied),[],`duration ${duration} late/early/pre-practice variant must pass full validation`);
  else assert.ok(varied.feasibilityErrors.every(error=>typeof error==='string'&&error.length>0),`duration ${duration} availability failure must be explained`);
  durationBuildConfigurations++;
