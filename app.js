@@ -4332,6 +4332,7 @@ function practiceResolutionSnapshotIsCurrentAndValid(r=practiceResolution){
  // Require every collection to exist as an array so older/partial snapshots cannot
  // silently acquire default empty choices through the ||[] fallbacks below.
  if(!arrays.every(key=>Array.isArray(r[key])))return false;
+ if(r.catchers.length||r.combinedCatchers.length)return false; // Lickel resolutions may not alter catcher assignments.
  if(typeof r.rosterGuidance!=='string'||r.rosterGuidance.trim()!==r.rosterGuidance||!r.rosterGuidance)return false;
  if(!r.errors.length)return false;
  if(!r.candidateNotices||typeof r.candidateNotices!=='object'||Array.isArray(r.candidateNotices))return false;
@@ -6409,6 +6410,7 @@ function bindPractice(){
      }
      const arrays=['pitchers','catchers','combinedPitchers','combinedCatchers','errors','notices','auditFailures'];
      if(!arrays.every(key=>Array.isArray(r[key])))return fail('collection-shape');
+     if(r.catchers.length||r.combinedCatchers.length)return fail('unauthorized-catcher-choice');
      if(typeof r.rosterGuidance!=='string'||r.rosterGuidance.trim()!==r.rosterGuidance||!r.rosterGuidance)return fail('roster-guidance');
      if(!r.errors.length)return fail('missing-errors');
      if(!r.candidateNotices||typeof r.candidateNotices!=='object'||Array.isArray(r.candidateNotices))return fail('candidate-notices-shape');
