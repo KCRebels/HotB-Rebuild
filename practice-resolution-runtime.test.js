@@ -997,7 +997,7 @@ console.log('Resolution 549 restart-recovery parity regression passed.');
    Combined duplicates that already work at 120 minutes must stay hidden. */
 {
  const source=require('node:fs').readFileSync('./app.js','utf8');
- const queueStart=source.indexOf('const candidateQueue=[];');
+ const queueStart=source.indexOf('const candidateQueue=');
  const queueEnd=source.indexOf('const verified={',queueStart);
  const queue=source.slice(queueStart,queueEnd);
  assert.match(queue,/kind:'extension',name:null,duration:132/,'Block 11 candidate must remain explicitly supported');
