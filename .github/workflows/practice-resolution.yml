@@ -26,6 +26,8 @@ on:
       - 'manifest.webmanifest'
       - 'hotb-fresh.html'
       - '.github/workflows/practice-resolution.yml'
+      - '.github/workflows/observation-publish-548.yml'
+      - '.github/workflows/practice-regional-regression.yml'
   workflow_dispatch:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
