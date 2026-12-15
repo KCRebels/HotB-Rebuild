@@ -1,7 +1,7 @@
 name: Practice Resolution Verification
 on:
   push:
-    branches: [main]
+    branches: [main, lickel-practice-rules-overhaul]
     paths:
       - 'app.js'
       - 'app-navtest-live-v20.js'
