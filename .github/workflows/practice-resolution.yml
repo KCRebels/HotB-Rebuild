@@ -19,6 +19,7 @@ on:
       - 'player-recruiting-profile.html'
       - 'scouting-report.test.js'
       - 'service-worker.js'
+      - 'service-worker-v621.js'
       - 'pwa-update.js'
       - 'pwa-update.test.js'
       - 'manifest.webmanifest'
@@ -44,6 +45,7 @@ jobs:
           node --check practice-scheduler.js
           node --check practice-session.js
           node --check service-worker.js
+          node --check service-worker-v621.js
           node --check pwa-update.js
           node --check recruiting-workflow.js
       - name: Run scouting report regression
@@ -63,7 +65,9 @@ jobs:
           grep -q "practice-scheduler.js?v=20261215-equalblocks2" index.html
           grep -q "app-coach-rebels-portals-v10.js?v=20261215-lickel-multipitcher1" index.html
           grep -q "const BUILD_VERSION = '2026.12.15.565';" service-worker.js
-          grep -q "pwa-update.js?v=20261213-72min-tunnels" index.html
+          grep -q "pwa-update.js?v=20261215-60-180-resolution" index.html
+          grep -q "service-worker-v621.js" pwa-update.js
+          grep -q "hotb-app-2026.12.15.60-180-resolution" service-worker-v621.js
           grep -q "manifest.webmanifest?v=20260930-pwa531" index.html
           grep -q '"start_url": "./?source=pwa&launch=530"' manifest.webmanifest
           grep -q 'id="hotbBuildMarker"' index.html
