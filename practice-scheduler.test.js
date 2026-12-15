@@ -510,7 +510,38 @@ for(let duration=60;duration<=180;duration++){
  assert.ok(ends.every((end,index)=>end!==starts[index]),`duration ${duration} must not create zero-length blocks`);
 }
 
+const unequalDurationPlan=structuredClone(standardPlan);
+unequalDurationPlan.blockMinutes+=0.25;
+assert.ok(scheduler.validate(unequalDurationPlan).some(error=>error.includes('equal 12–15 minute intervals')),'full validator must reject a plan whose claimed block duration does not match its total duration');
+const unevenClockPlan=structuredClone(standardPlan);
+unevenClockPlan.times[0].end='6:11p';
+assert.ok(scheduler.validate(unevenClockPlan).some(error=>error.includes('equal 12–15 minute intervals')),'full validator must reject a tampered block clock');
+
 // Resolution search must expose every whole-identity combination at the
+// minimum pitcher reduction, not only the first result encountered. Also cover
+// every supported duration so equal-block math cannot silently regress.
+for(let duration=60;duration<=180;duration++){
+ const blockCount=Math.floor(duration/12),blockMinutes=scheduler.rotationMinutes(duration);
+ assert.ok(blockMinutes>=12&&blockMinutes<=15,`duration ${duration} must map to 12–15 minute equal blocks`);
+ const times=scheduler.equalTimes('18:00',duration,blockMinutes);
+ assert.equal(times.length,blockCount,`duration ${duration} must use the maximal legal equal-block count`);
+ assert.ok(times.every((time,index)=>time.block===index+1),`duration ${duration} block numbering must be continuous`);
+ const starts=times.map(time=>time.start),ends=times.map(time=>time.end);
+ const clockSeconds=label=>{const match=String(label).match(/^(\d+):(\d{2})(?::(\d{2}))?([ap])$/);assert.ok(match,`invalid equal-block time label: ${label}`);let hour=Number(match[1])%12;if(match[4]==='p')hour+=12;return hour*3600+Number(match[2])*60+Number(match[3]||0)};
+ assert.equal(starts[0],'6:00p',`duration ${duration} must preserve the requested start time`);
+ const expectedEndMinute=(18*60+duration)%1440,expectedEndHour=Math.floor(expectedEndMinute/60);
+ assert.equal(ends.at(-1),`${expectedEndHour%12||12}:${String(expectedEndMinute%60).padStart(2,'0')}${expectedEndHour<12?'a':'p'}`,`duration ${duration} must end at the requested duration`);
+ const intervals=times.map(time=>{let delta=clockSeconds(time.end)-clockSeconds(time.start);return delta<0?delta+86400:delta});
+ assert.ok(Math.max(...intervals)-Math.min(...intervals)<=1&&intervals.every(seconds=>Math.abs(seconds-blockMinutes*60)<=1),`duration ${duration} must have identical block lengths to the nearest displayed second`);
+}
+const lickelBaseline=scheduler.lickelBuild(scenario(9,4,1).map(player=>({...player,availableUntilBlock:10})),'18:00',120);
+if(!lickelBaseline.feasibilityErrors.length&&!scheduler.lickelValidate(lickelBaseline).length){
+ const alternatives=scheduler.lickelResolutions(scenario(9,4,1).map(player=>({...player,availableUntilBlock:10})),'18:00',120);
+ assert.deepEqual(alternatives.options,[],'a valid Lickel baseline must not produce unnecessary resolution choices');
+}
+
+console.log('practice-scheduler tests passed');
+ at the
 // minimum pitcher reduction, not only the first result encountered. Also cover
 // every supported duration so equal-block math cannot silently regress.
 for(let duration=60;duration<=180;duration++){
