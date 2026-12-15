@@ -661,7 +661,7 @@ console.log('Resolution 487 infeasible-candidate short-circuit regression passed
  assert.ok(branch.includes('window.HotBPracticeScheduler.buildSchedule(candidate,startTime,item.duration'),'each alternative must rebuild from explicit candidate players');
  assert.ok(branch.includes('window.HotBPracticeScheduler.validate(plan)'),'each alternative must pass the complete scheduler validator');
  assert.ok(branch.includes("'Hitting Only: '+player.name"),'pitcher Hitting Only must be tested as a coaching option');
- assert.ok(branch.includes("'Not Catching: '+player.name"),'catcher opt-out must be tested as a coaching option');
+ assert.ok(!branch.includes("'Not Catching: '+player.name"),'Lickel rules do not authorize catcher opt-out resolutions');
  assert.ok(branch.includes("label:'Block 11'"),'emergency Block 11 must be tested as a coaching option');
  assert.ok(branch.includes('candidateNotices'),'verified option notices must be sealed with the decision');
  assert.ok(branch.includes('const finalizeCandidates=()=>'),'verified candidates must be finalized only after cooperative verification');
