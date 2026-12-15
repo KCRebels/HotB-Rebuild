@@ -27,10 +27,8 @@ assert.deepEqual(dualRolePlan.feasibilityErrors,[],'a dual pitcher/catcher role 
 assert.deepEqual(scheduler.validate(dualRolePlan),[],'dual-role assignments must pass the complete audit');
 assert.ok(dualRolePlan.schedule['Aniesa Rohleder'].some(entry=>entry.activity==='Pitch Live'),'dual-role player must retain pitching eligibility');
 assert.ok(dualRolePlan.schedule['Aniesa Rohleder'].every(entry=>entry.activity!=='Pitch Warm-Up'),'pitcher with warm-up disabled must not receive a pitching warm-up');
-for(let block=0;block<dualRolePlan.times.length;block++){
- const entry=dualRolePlan.schedule['Aniesa Rohleder'][block];
- assert.ok(!['Pitch Live','Catch Live'].includes(entry.activity)||entry.activity!=='Pitch Live'||dualRolePlan.schedule['Aniesa Rohleder'][block].activity!=='Catch Live','dual-role player cannot occupy both pitcher and catcher stations in one block');
-}
+assert.ok(dualRolePlan.liveSessions.every(session=>session.pitcher!==session.catcher),'a dual-role pitcher may not catch their own Live session');
+assert.ok(dualRolePlan.liveSessions.filter(session=>session.catcher==='Aniesa Rohleder').every(session=>session.pitcher!=='Aniesa Rohleder'),'a dual-role player may not be pitcher and catcher in the same block');
  This is the production
 // roster shape that exposed the Practice Resolution stall: five pitchers, two
 // catchers, all present for the full ten blocks. The scheduler must solve it
