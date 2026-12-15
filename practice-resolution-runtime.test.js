@@ -936,7 +936,7 @@ console.log('Resolution 540 exhaustive postcondition diagnostic regression passe
  const start=source.indexOf('const resolutionPostcondition=');
  const end=source.indexOf('const rebuildResolvedPractice=',start);
  const branch=source.slice(start,end);
- assert.match(branch,/match\(\/\^\(\d\{1,2\}\):\(\d\{2\}\)\(a\|p\)\$\//,'postcondition clock parser must accept scheduler 12-hour labels');
+ assert.match(branch,/match\(\/\^\(\\d\{1,2\}\):\(\\d\{2\}\)\(a\|p\)\$\//,'postcondition clock parser must accept scheduler 12-hour labels');
  assert.match(branch,/hour=hour%12\+\(match\[3\]===['"]p['"]\?12:0\)/,'postcondition clock parser must normalize am/pm labels');
 }
 console.log('Resolution 542 block-time representation regression passed.');
