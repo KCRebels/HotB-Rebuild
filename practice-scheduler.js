@@ -811,6 +811,55 @@
   const loadVectors=[];function gen(a){if(a.length===P){loadVectors.push(a);return}for(let k=1;k<=maxPitch;k++)gen([...a,k])}gen([]);
   loadVectors.sort((a,b)=>{const sum=x=>x.reduce((n,k)=>n+k,0);return Math.abs(sum(a)-Math.max(P,Math.ceil(eligible/3)))-Math.abs(sum(b)-Math.max(P,Math.ceil(eligible/3)))||sum(a)-sum(b)});
   for(const loads of loadVectors){const total=loads.reduce((a,b)=>a+b,0);for(let first=P?3:2;first<=Math.max(2,B-total);first++){if(P&&first+total>B)continue;for(const cap of [3,4])for(const reverse of [false,true])for(let seed=0;seed<N;seed++)for(let pattern=0;pattern<9;pattern++){attempt(loads,first,reverse,seed,pattern,cap);if(best)return best}if(!P)break}}
+
+  // Short rotations: jointly vary warm-up, catcher, and hitting assignments.
+  // A constructive search is used only after the normal rotation search fails.
+  if(!best&&P&&B>=3+P){
+   let state=2166136261;const rand=()=>((state=(Math.imul(state,1664525)+1013904223)>>>0)/4294967296);
+   const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(rand()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+   // Enumerate seeded alternatives; successful rotations are independently audited.
+   for(let trial=0;trial<20000;trial++){
+    const grid=Array.from({length:B},row),sessions=[],loadsC=Array(N).fill(0),loadsW=Array(N).fill(0);
+    for(let i=0;i<N;i++)if(!players[i].prePracticeComplete){grid[0][i]=act('Stretch');grid[1][i]=act('Tee Work')}
+    const order=shuffle(pids),first=3+Math.floor(rand()*(B-P-2));let ok=true;
+    for(let j=0;j<P;j++){const p=order[j],b=first+j;grid[b][p]=act('Pitch Live','9Square');sessions.push({block:b,pitcher:names[p],catcher:'9Square',hitters:[]})}
+    for(const x of sessions){const p=index.get(x.pitcher);if(!warm(p))continue;let placed=false;for(const b of shuffle([x.block-1,x.block-2])){if(b<2||grid[b][p])continue;
+     const c=shuffle(cids).find(i=>i!==p&&!grid[b][i]&&loadsW[i]<1);const w=grid[b].filter(e=>e?.activity==='Pitch Warm-Up'),live=sessions.some(z=>z.block===b);
+     if(c!==undefined&&rand()<0.5){grid[b][p]=act('Pitch Warm-Up',names[c]);grid[b][c]=act('Catch Warm-Up',names[p]);loadsW[c]++;placed=true;break}
+     if(!w.some(e=>e.partner==='Coach')){grid[b][p]=act('Pitch Warm-Up','Coach');placed=true;break}
+     if(w.filter(e=>e.partner==='9Square').length+Number(live)<2){grid[b][p]=act('Pitch Warm-Up','9Square');placed=true;break}
+    }if(!placed){ok=false;break}}
+    if(!ok)continue;
+    for(const x of shuffle(sessions)){const p=index.get(x.pitcher),b=x.block,c=shuffle(cids).find(i=>i!==p&&!grid[b][i]&&loadsC[i]<2);if(c!==undefined){x.catcher=names[c];grid[b][c]=act('Catch Live',x.pitcher);loadsC[c]++;grid[b][p].partner=x.catcher}}
+    const h=Array(N).fill(0),m=Array(N).fill(0),f=Array(N).fill(0),d=Array(N).fill(0),front=[],config=[];let fours=0,changes=0,last='';
+    for(let b=2;b<B;b++){const x=sessions.find(z=>z.block===b),pool=names.map((_,i)=>i).filter(i=>!grid[b][i]),n=pool.length,choices=[];
+     for(const M of [0,2,3,4])for(const F of [0,2,3,4,5,6,7,8])for(const H of x?[2,3,4]:[0]){if(x&&M&&F||M+F+H>n||n-M-F-H===1)continue;
+      const missM=m.filter(v=>!v).length,missF=f.filter(v=>!v).length,left=B-b-1;
+      if(missM-M>left*4||missF-F>left*8)continue;
+      const value=Math.min(M,pool.filter(i=>!m[i]).length)*3+Math.min(F,pool.filter(i=>!f[i]).length)*2+Math.min(H,pool.filter(i=>!h[i]).length)*2+rand()*12;
+      choices.push({M,F,H,value})}
+     choices.sort((a,z)=>z.value-a.value);let placed=false;
+     for(const q of choices){let avail=pool.slice(),groups={},good=true;for(const [type,k,counter] of shuffle([['M',q.M,m],['F',q.F,f],['H',q.H,h]])){const g=shuffle(avail).filter(i=>counter[i]<2).sort((i,j)=>counter[i]-counter[j]).slice(0,k);if(g.length!==k){good=false;break}groups[type]=g;avail=avail.filter(i=>!g.includes(i))}
+      if(!good)continue;
+      const sz=groupSizes(avail.length);if(!sz)continue;
+      for(const i of groups.M){m[i]++;grid[b][i]=act('Machine')}
+      for(const i of groups.H){h[i]++;grid[b][i]=act('Hit Live',x.pitcher);x.hitters.push(names[i])}
+      const fg=groups.F,split=fg.length<=4?[fg]:[fg.slice(0,Math.ceil(fg.length/2)),fg.slice(Math.ceil(fg.length/2))];
+      split.forEach((g,l)=>g.forEach(i=>{f[i]++;grid[b][i]=act('Front Toss Lane '+(l+1));front.push({player:names[i],block:b,lane:l+1})}));
+      let cursor=0;const used=new Set();for(const size of sz){const members=avail.slice(cursor,cursor+size);cursor+=size;let id=1;while(used.has(id)||members.some(i=>grid.slice(0,b).some(r=>r[i]?.activity==='Drill #'+id)))id++;used.add(id);for(const i of members){grid[b][i]=act('Drill #'+id);d[i]++}}
+      fours+=Number(q.M===4)+Number(q.H===4);const code=(q.M?'M':'')+(q.F?'F':'')+(x?'L':'');if(last&&last!==code)changes++;last=code;config[b]=code;placed=true;break
+     }if(!placed){ok=false;break}
+    }
+    if(!ok||m.some(v=>!v)||f.some(v=>!v))continue;
+    const missed=names.filter((_,i)=>!h[i]&&!(P===1&&pids.includes(i))),noDrill=names.filter((_,i)=>!d[i]),warnings=[];
+    if(missed.length)warnings.push('No Live hitting opportunity: '+missed.join(', '));if(noDrill.length)warnings.push('No numbered drill: '+noDrill.join(', '));
+    const score=missed.length*10000+noDrill.length*1000+fours*5+changes*3;if(score>=bestScore)continue;
+    const schedule=Object.fromEntries(names.map((n,i)=>[n,grid.map(r=>r[i])])),blocks=times.map((t,b)=>{const assignments={};names.forEach((n,i)=>{const e=grid[b][i],label=e.partner?e.activity+' — '+e.partner:e.activity;(assignments[label]||=[]).push(n)});return {...t,assignments}});
+    const candidate={...empty(),schedule,blocks,liveSessions:sessions,liveHitterRepeats:names.filter((_,i)=>h[i]>1),pitcherRepeats:[],frontTossAssignments:front,frontTossBlocks:[...new Set(front.map(x=>x.block))],drillStations:Math.max(0,...grid.flat().map(e=>Number(e?.activity?.match(/^Drill #(\d+)$/)?.[1])||0)),catcherLoads:cids.map(i=>({name:names[i],liveBlocks:loadsC[i]})),warnings,fallbackWarnings:warnings.slice(),tunnelConfigurations:config};
+    if(lickelValidate(candidate).length)continue;best=candidate;bestScore=score;
+    if(!missed.length&&!noDrill.length)break;
+   }
+  }
   if(best)return best;
   errors.push('No valid rotation found with the selected attendance, duration and legal station capacities. Change setup or approve an additional block.');return empty();
  }
