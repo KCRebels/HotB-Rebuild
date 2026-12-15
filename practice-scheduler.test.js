@@ -21,7 +21,7 @@ assert.ok(scheduler.validate(invalid).some(error=>error.includes('Tee Work outsi
 const standardRoster=Array.from({length:13},(_,index)=>({name:`Player ${index+1}`,isPitcher:index<5,isCatcher:index===5||index===6,canPitch:index<5,requiresPitchWarmup:index<5,canCatch:index===5||index===6,availableFromBlock:0,availableUntilBlock:10}));
 
 // Exact current KC Rebels 13-player role mix regression.
- This is the production
+// This is the production
 // roster shape that exposed the Practice Resolution stall: five pitchers, two
 // catchers, all present for the full ten blocks. The scheduler must solve it
 // directly; Practice Resolution is not allowed to become the normal path merely
