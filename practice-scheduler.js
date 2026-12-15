@@ -881,7 +881,7 @@
  function lickelResolutions(input,start,duration,opts={}){
   const base=lickelBuild(input,start,duration,opts),valid=p=>!p.feasibilityErrors.length&&!lickelValidate(p).length;
   if(valid(base))return {base,options:[]};
-  const ids=input.filter(p=>p.isPitcher&&p.canPitch!==false).map(p=>p.name),count=base.times.length||Math.floor(duration/12),options=[];
+  const ids=input.filter(p=>p.isPitcher&&p.canPitch!==false).map(p=>p.name),count=base.times.length||(Number(duration)/rotationMinutes(duration)),options=[];
   function* subsets(k,at=0,selected=[]){if(!k){yield selected;return}for(let i=at;i<=ids.length-k;i++)yield* subsets(k-1,i+1,[...selected,ids[i]])}
   for(const extend of [false,true]){
    const durations=extend?[12,13,14,15].map(d=>Number(duration)+d).filter(d=>d<=180&&d/(count+1)>=12&&d/(count+1)<=15):[Number(duration)];
