@@ -869,19 +869,42 @@
  }
 
  // An extension is a proposal, never an automatic change to the booked duration.
+ function lickelResolutions(input,start,duration,opts={}){
+  const base=lickelBuild(input,start,duration,opts),valid=p=>!p.feasibilityErrors.length&&!lickelValidate(p).length;
+  if(valid(base))return {base,options:[]};
+  const ids=input.filter(p=>p.isPitcher&&p.canPitch!==false).map(p=>p.name),count=base.times.length||Math.floor(duration/12),options=[];
+  function* subsets(k,at=0,selected=[]){if(!k){yield selected;return}for(let i=at;i<=ids.length-k;i++)yield* subsets(k-1,i+1,[...selected,ids[i]])}
+  for(const extend of [false,true]){
+   const durations=extend?[12,13,14,15].map(d=>Number(duration)+d).filter(d=>d<=180&&d/(count+1)>=12&&d/(count+1)<=15):[Number(duration)];
+   for(let k=extend?0:1;k<=ids.length;k++){
+    let found=false;
+    for(const switched of subsets(k)){
+     for(const next of durations){
+      const players=input.map(p=>({...p,...(switched.includes(p.name)?{canPitch:false,requiresPitchWarmup:false}:{}),...(extend&&p.availableUntilBlock==null?{availableUntilBlock:count+1}:{})}));
+      const blocks=extend?count+1:count;
+      if(players.filter(p=>p.isPitcher&&p.canPitch!==false).length>blocks-3)continue;
+      const plan=lickelBuild(players,start,next,{...opts,blockMinutes:next/blocks});
+      if(!valid(plan))continue;
+      options.push({requiresApproval:true,switchedPitchers:switched,addedBlocks:Number(extend),addedMinutes:next-duration,plan});found=true;break;
+     }
+    }
+    if(found)break;
+   }
+  }
+  return {base,options};
+ }
  function lickelExtension(input,start,duration,opts={}){
   const base=lickelBuild(input,start,duration,opts);
   if(!base.feasibilityErrors.length&&!lickelValidate(base).length)return {base,extension:null};
   const count=base.times.length||Math.floor(duration/12);
-  const possibilities=[];
   for(let delta=12;delta<=15;delta++){
    const next=Number(duration)+delta,minutes=next/(count+1);
    if(next>180||minutes<12||minutes>15)continue;
-   const adjusted=input.map(p=>({...p,availableUntilBlock:p.availableUntilBlock==null||p.availableUntilBlock===count?count+1:p.availableUntilBlock}));
-   const candidate=lickelBuild(adjusted,start,next,{...opts,blockMinutes:minutes});
-   if(!candidate.feasibilityErrors.length&&!lickelValidate(candidate).length)possibilities.push({requiresApproval:true,addedMinutes:delta,plan:candidate});
+   if(input.filter(p=>p.isPitcher&&p.canPitch!==false).length>count-2)continue;
+   const candidate=lickelBuild(input,start,next,{...opts,blockMinutes:minutes});
+   if(!candidate.feasibilityErrors.length&&!lickelValidate(candidate).length)return {base,extension:{requiresApproval:true,addedMinutes:delta,plan:candidate}};
   }
-  return {base,extension:possibilities[0]||null};
+  return {base,extension:null};
  }
  function equalTimes(start='18:00',duration=120,minutes=rotationMinutes(Number(duration))){const m=minutes;if(!m)return [];const [h,n]=start.split(':').map(Number),base=h*60+n;const label=v=>{v=(v+1440)%1440;const sec=Math.round(v*60),h=Math.floor(sec/3600);return (h%12||12)+':'+String(Math.floor(sec/60)%60).padStart(2,'0')+(sec%60?':'+String(sec%60).padStart(2,'0'):'')+(h<12?'a':'p')};return Array.from({length:Math.round(duration/m)},(_,i)=>({block:i+1,start:label(base+i*m),end:label(base+(i+1)*m)}))}
  function lickelValidate(plan){
@@ -903,5 +926,5 @@
   }return [...new Set(e)];
  }
 
- return {BLOCK_COUNT:DEFAULT_BLOCK_COUNT,DEFAULT_BLOCK_COUNT,MAX_BLOCK_COUNT,BLOCK_MINUTES,validDuration,blockTimes,buildSchedule,validate,rotationMinutes,equalTimes,lickelBuild,lickelValidate,lickelExtension};
+ return {BLOCK_COUNT:DEFAULT_BLOCK_COUNT,DEFAULT_BLOCK_COUNT,MAX_BLOCK_COUNT,BLOCK_MINUTES,validDuration,blockTimes,buildSchedule,validate,rotationMinutes,equalTimes,lickelBuild,lickelValidate,lickelExtension,lickelResolutions};
 });
