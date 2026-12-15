@@ -5,6 +5,25 @@ const fullPlayer={name:'Full Player',isPitcher:true,canPitch:true,requiresPitchW
 const latePlayer={name:'Late Player',isCatcher:true,canCatch:true,availableFromBlock:3,availableUntilBlock:10};
 const plan=scheduler.buildSchedule([fullPlayer,latePlayer],'18:00',120);
 
+// Exhaust every supported duration's equal-block grid. The grid may use
+// fractional-minute blocks, but every block must have the same duration and
+// remain within the approved 12–15 minute interval.
+let durationGridConfigurations=0;
+for(let duration=60;duration<=180;duration++){
+ const times=scheduler.blockTimes('18:00',duration);
+ const blockMinutes=duration/times.length;
+ assert.ok(times.length>=4&&times.length<=15,`duration ${duration} must use a valid block count`);
+ assert.ok(blockMinutes>=12&&blockMinutes<=15,`duration ${duration} must use 12–15 minute blocks`);
+ assert.equal(times.length*blockMinutes,duration,`duration ${duration} must cover the requested duration exactly`);
+ for(let index=0;index<times.length;index++){
+  const parse=value=>{const match=value.match(/^(\\d{1,2}):(\\d{2})(?::(\\d{2}))?([ap])$/);assert.ok(match,`duration ${duration} block label must parse`);let hour=Number(match[1])%12+(match[4]==='p'?12:0);return hour*60+Number(match[2])+Number(match[3]||0)/60};
+  const actual=parse(times[index].end)-parse(times[index].start);
+  assert.ok(Math.abs(actual-blockMinutes)<0.000001,`duration ${duration} block ${index+1} must match the equal grid`);
+ }
+ durationGridConfigurations++;
+}
+assert.equal(durationGridConfigurations,121,'all integer durations from 60 through 180 minutes must be exercised');
+
 assert.equal(plan.schedule['Full Player'][0].activity,'Stretch');
 assert.equal(plan.schedule['Full Player'][1].activity,'Tee Work');
 assert.equal(plan.schedule['Late Player'][3].activity,'Stretch');
