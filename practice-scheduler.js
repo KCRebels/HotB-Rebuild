@@ -337,9 +337,9 @@
    // Resolution 494: solve station grouping as a tiny bounded exact-cover problem
    // instead of greedily filling slots and trying to repair singles afterward.
    // The greedy repair could reject a valid Machine layout when Live/Front Toss had
-   // already fragmented player availability. There are at most 13 players and 20
-   // Front Toss slots (10 Machine slots), so a deterministic memoized search over
-   // the player bitmask is both complete and tightly bounded.
+   // already fragmented player availability. The supported roster tops out at
+   // 14 attendees; the slot list is derived from the selected duration/grid.
+   // Memoized search over the player bitmask is finite and complete for that state.
    const players=playersToAssign.slice(),count=players.length;
    if(!count)return Array.from({length:slots.length},()=>[]);
    const eligibleMasks=slots.map((slot,index)=>{
