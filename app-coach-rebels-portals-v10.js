@@ -7357,6 +7357,16 @@ function bindPractice(){
     if(resolutionCandidateCancelled||!shell.isConnected)return;
     if(candidateIndex>=candidateQueue.length){finalizeCandidates();return}
     const item=candidateQueue[candidateIndex++];
+    // Stop the expensive multi-pitcher combination search once a simpler,
+    // independently verified solution exists. Groups are a last resort only.
+    if(item.kind==='pitcherGroup'&&(verified.pitchers.length||verified.canExtend||verified.combinedPitchers.length)){
+     finalizeCandidates();return;
+    }
+    // A pitcher-only or duration-only solution makes combined pitcher changes
+    // unnecessary. Do not make the coach wait while checking redundant choices.
+    if(item.kind==='pitcher'&&item.duration===extendedDuration&&(verified.pitchers.length||verified.canExtend)){
+     setTimeout(runNextCandidate,0);return;
+    }
     if(item.kind==='pitcherGroup'&&item.names.length>minimumGroupSize[item.duration]){setTimeout(runNextCandidate,0);return}
     try{
      const plan=verifyCandidate(item);
