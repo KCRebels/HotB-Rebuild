@@ -60,7 +60,7 @@ jobs:
         run: node pwa-update.test.js
       - name: Verify deployed bundle markers
         run: |
-          grep -q "practice-scheduler.js?v=20261215-equalblocks1" index.html
+          grep -q "practice-scheduler.js?v=20261215-equalblocks2" index.html
           grep -q "app-coach-rebels-portals-v10.js?v=20261215-lickel-resolution-equalblocks1" index.html
           grep -q "const BUILD_VERSION = '2026.12.15.563';" service-worker.js
           grep -q "pwa-update.js?v=20261213-72min-tunnels" index.html
