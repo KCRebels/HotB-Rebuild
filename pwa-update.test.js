@@ -19,13 +19,13 @@ assert.match(worker,/cache\.match\(new Request\(new URL\(OFFLINE_SHELL,\s*self\.
 assert.match(worker,/self\.skipWaiting\(\)/,'new workers must activate without remaining stuck waiting');
 assert.match(worker,/self\.clients\.claim\(\)/,'new workers must take control of open clients');
 assert.doesNotMatch(worker,/\blocalStorage\b|\bindexedDB\b|\bdeleteDatabase\b/,'service-worker executable source must not access or delete application data stores');
-assert.match(client,/updateViaCache: 'none'/,'the service-worker script must bypass the HTTP cache during update checks');
+assert.match(client,/updateViaCache:\s*'none'/,'the service-worker script must bypass the HTTP cache during update checks');
 assert.match(client,/registration\.update\(\)/,'the app must explicitly check for updates');
 assert.match(client,/visibilitychange/,'resumed Home Screen apps must check for updates');
 assert.match(client,/New HotB version available/,'an in-app update notice must be available');
 assert.match(client,/UPDATE NOW/,'the update notice must provide a reload action');
 assert.doesNotMatch(client,/version === BUILD_VERSION/,'waiting-worker notice must not suppress itself by comparing the current page version to itself');
-assert.match(client,/registration\.waiting[\s\S]*showUpdate\('waiting-worker'\)/,'a waiting worker must always surface the update notice');
+assert.match(client,/if\(r\.waiting\)show\('waiting-worker'\)/,'a waiting worker must always surface the update notice');
 assert.match(client,/installed-worker/,'a newly installed worker behind a controlled page must surface the update notice');
 
 assert.ok(index.includes('pwa-update-test-disabled.js'),'canonical app entry point must keep automatic PWA update handling disabled');
