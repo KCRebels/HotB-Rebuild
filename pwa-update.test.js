@@ -2,7 +2,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 
 const worker=fs.readFileSync('./service-worker.js','utf8');
-const activeWorker=fs.readFileSync('./service-worker-v621.js','utf8');
+const activeWorker=fs.readFileSync('./service-worker-v622.js','utf8');
 const client=fs.readFileSync('./pwa-update.js','utf8');
 const app=fs.readFileSync('./app.js','utf8');
 const index=fs.readFileSync('./index.html','utf8');
