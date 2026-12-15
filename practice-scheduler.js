@@ -4,7 +4,14 @@
  else root.HotBPracticeScheduler=api;
 })(typeof globalThis!=='undefined'?globalThis:this,function(){
  const DEFAULT_BLOCK_COUNT=10,MAX_BLOCK_COUNT=15,BLOCK_MINUTES=12;
- const validDuration=value=>{const duration=Number(value);return Number.isInteger(duration)&&duration>=60&&duration<=180?duration:120};
+ const validDuration=value=>{const duration=Number(value);return Number.isFinite(duration)&&duration>=60&&duration<=180?duration:120};
+ const extensionDetails=value=>{
+  const duration=Number(value);
+  if(!Number.isInteger(duration)||duration<60||duration>180)return null;
+  const blockCount=Math.floor(duration/BLOCK_MINUTES),blockMinutes=duration/blockCount,extendedDuration=duration+blockMinutes;
+  if(blockCount<4||blockCount>MAX_BLOCK_COUNT||blockMinutes<12||blockMinutes>15)return null;
+  return {baseDuration:duration,baseBlockCount:blockCount,blockMinutes,extendedDuration,extendedBlockCount:blockCount+1,canExtend:blockCount<MAX_BLOCK_COUNT&&extendedDuration<=180+1e-7};
+ };
  const fixedActivities=['Stretch','Tee Work'];
  const pad=value=>String(value).padStart(2,'0');
  function blockTimes(startTime='18:00',durationMinutes=120,requestedBlockMinutes=null){
@@ -16,9 +23,9 @@
   const [hour,minute]=String(startTime||'18:00').split(':').map(Number);
   const start=(Number.isFinite(hour)?hour:18)*60+(Number.isFinite(minute)?minute:0);
   const label=minutes=>{
-   const totalSeconds=((Math.round(minutes*60)%86400)+86400)%86400,h=Math.floor(totalSeconds/3600),m=Math.floor(totalSeconds%3600/60),seconds=totalSeconds%60;
-   const displayHour=h%12||12,period=h<12?'a':'p';
-   return `${displayHour}:${pad(m)}${seconds?':'+pad(seconds):''}${period}`;
+   const totalMilliseconds=((Math.round(minutes*60000)%86400000)+86400000)%86400000,h=Math.floor(totalMilliseconds/3600000),m=Math.floor(totalMilliseconds%3600000/60000),seconds=Math.floor(totalMilliseconds%60000/1000),milliseconds=totalMilliseconds%1000;
+   const displayHour=h%12||12,period=h<12?'a':'p',secondLabel=seconds||milliseconds?':'+pad(seconds)+(milliseconds?'.'+String(milliseconds).padStart(3,'0'):''):'';
+   return `${displayHour}:${pad(m)}${secondLabel}${period}`;
   };
   return Array.from({length:BLOCK_COUNT},(_,index)=>({block:index+1,start:label(start+index*blockMinutes),end:label(start+(index+1)*blockMinutes)}));
  }
@@ -529,7 +536,7 @@
   if(!plan||BLOCK_COUNT<4||BLOCK_COUNT>MAX_BLOCK_COUNT)errors.push('Schedule has an unsupported number of practice blocks.');
   if(!plan||!Array.isArray(plan.players)||!plan.schedule||typeof plan.schedule!=='object'){errors.push('Practice roster or schedule data is invalid.');return [...new Set(errors)]}
   const duration=Number(plan.durationMinutes),blockMinutes=Number(plan.blockMinutes);
-  if(!Number.isInteger(duration)||duration<60||duration>180||!Number.isFinite(blockMinutes)||blockMinutes<12||blockMinutes>15||Math.abs(blockMinutes*BLOCK_COUNT-duration)>1e-7||JSON.stringify(plan.times)!==JSON.stringify(blockTimes(plan.startTime,duration,blockMinutes)))errors.push('Practice blocks must be equal 12–15 minute intervals matching the requested duration.');
+  if(!Number.isFinite(duration)||duration<60||duration>180||!Number.isFinite(blockMinutes)||blockMinutes<12||blockMinutes>15||Math.abs(blockMinutes*BLOCK_COUNT-duration)>1e-7||JSON.stringify(plan.times)!==JSON.stringify(blockTimes(plan.startTime,duration,blockMinutes)))errors.push('Practice blocks must be equal 12–15 minute intervals matching the requested duration.');
   const playerNames=plan.players.map(player=>player?.name).filter(Boolean);
   if(playerNames.length!==plan.players.length)errors.push('Every attending player must have a name before HotB can verify the practice.');
   if(new Set(playerNames).size!==playerNames.length)errors.push('Practice roster contains duplicate player names.');
@@ -930,5 +937,5 @@
   }return [...new Set(e)];
  }
 
- return {BLOCK_COUNT:DEFAULT_BLOCK_COUNT,DEFAULT_BLOCK_COUNT,MAX_BLOCK_COUNT,BLOCK_MINUTES,validDuration,blockTimes,buildSchedule,validate,rotationMinutes,equalTimes,lickelBuild,lickelValidate,lickelExtension,lickelResolutions};
+ return {BLOCK_COUNT:DEFAULT_BLOCK_COUNT,DEFAULT_BLOCK_COUNT,MAX_BLOCK_COUNT,BLOCK_MINUTES,validDuration,extensionDetails,blockTimes,buildSchedule,validate,rotationMinutes,equalTimes,lickelBuild,lickelValidate,lickelExtension,lickelResolutions};
 });
