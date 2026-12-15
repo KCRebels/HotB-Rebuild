@@ -877,7 +877,7 @@
   for(const extend of [false,true]){
    const durations=extend?[12,13,14,15].map(d=>Number(duration)+d).filter(d=>d<=180&&d/(count+1)>=12&&d/(count+1)<=15):[Number(duration)];
    for(let k=extend?0:1;k<=ids.length;k++){
-    let found=false;
+    const verifiedAtMinimum=[];
     for(const switched of subsets(k)){
      for(const next of durations){
       const players=input.map(p=>({...p,...(switched.includes(p.name)?{canPitch:false,requiresPitchWarmup:false}:{}),...(extend&&p.availableUntilBlock==null?{availableUntilBlock:count+1}:{})}));
@@ -885,10 +885,13 @@
       if(players.filter(p=>p.isPitcher&&p.canPitch!==false).length>blocks-3)continue;
       const plan=lickelBuild(players,start,next,{...opts,blockMinutes:next/blocks});
       if(!valid(plan))continue;
-      options.push({requiresApproval:true,switchedPitchers:switched,addedBlocks:Number(extend),addedMinutes:next-duration,plan});found=true;break;
+      verifiedAtMinimum.push({requiresApproval:true,switchedPitchers:switched,addedBlocks:Number(extend),addedMinutes:next-duration,plan});
      }
     }
-    if(found)break;
+    // Return every verified identity combination at the smallest pitcher
+    // reduction for this resolution type. The coach must not be shown only
+    // the first combination found by iteration order.
+    if(verifiedAtMinimum.length){options.push(...verifiedAtMinimum);break}
    }
   }
   return {base,options};
