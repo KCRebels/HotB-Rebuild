@@ -6397,11 +6397,6 @@ function bindPractice(){
     const minimumGroups=groups=>groups.filter(group=>!groups.some(other=>other.length<group.length&&other.every(name=>group.includes(name)))).sort((a,b)=>a.join('|').localeCompare(b.join('|')));
     verified.pitcherGroups=minimumGroups(verified.pitcherGroups.filter(group=>!group.some(name=>verified.pitchers.includes(name))));
     verified.combinedPitcherGroups=minimumGroups(verified.combinedPitcherGroups.filter(group=>!group.some(name=>verified.pitchers.includes(name))&&!verified.pitcherGroups.some(base=>base.every(name=>group.includes(name)))));
-    // Only add time as a last resort: if any verified option keeps the original
-    // practice length, hide every extended option and keep the original duration.
-    const hasOriginalLengthFix=verified.pitchers.length>0||verified.pitcherGroups.length>0;
-    if(hasOriginalLengthFix){verified.canExtend=false;verified.combinedPitchers=[];verified.combinedPitcherGroups=[];}
-
     // Resolution 510: prefer the least invasive verified solution. If the same role
     // change works without Block 11, do not persist/present its extended duplicate.
     verified.combinedPitchers=verified.combinedPitchers.filter(name=>!verified.pitchers.includes(name));
