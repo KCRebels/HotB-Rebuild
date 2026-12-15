@@ -65,6 +65,8 @@ assert.ok(source.includes('!verified.pitcherGroups.some(base=>base.every(name=>g
 assert.ok(productionSource.includes("if(r.catchers.length||r.combinedCatchers.length)return false"),'deployed coach bundle must reject persisted catcher opt-outs');
 assert.ok(productionSource.includes("unauthorized-catcher-choice"),'deployed coach transaction seal must reject catcher changes');
 assert.ok(productionSource.includes("combinedPitcherGroups"),'deployed coach bundle must include multi-pitcher Block 11 choices');
+assert.ok(productionSource.includes('Apply Group + ${esc(extraBlockLabel)}'),'coach bundle must label combined pitcher extensions with the selected extra block');
+assert.ok(productionSource.includes('Not Catching + ${esc(extraBlockLabel)}'),'coach bundle must label combined catcher extensions with the selected extra block');
 assert.ok(productionSource.includes("applyPracticePitcherGroupResolution"),'deployed coach bundle must apply verified pitcher groups');
 assert.ok(productionSource.includes("const addPitcherGroups=(size,start,chosen)=>"),'deployed coach bundle must generate bounded pitcher groups');
 assert.ok(productionSource.includes("size<=Math.min(5,availablePitchers.length)"),'deployed coach bundle must cap group size');
