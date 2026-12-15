@@ -4954,7 +4954,7 @@ function practiceBuildNoticeModal(){
 function practiceDurationIsValid(value){const duration=Number(value);return Number.isInteger(duration)&&duration>=60&&duration<=180}
 function practiceResolutionExtensionDetails(duration){return window.HotBPracticeScheduler?.extensionDetails?.(Number(duration))||null}
 function practiceResolutionExtraBlockLabel(duration){const details=practiceResolutionExtensionDetails(duration);return `Block ${details?.extendedBlockCount??Math.floor(Number(duration)/12)+1}`}
-function practiceResolutionChoiceLabel(kind,names,duration,extended=false){const suffix=extended?` + ${practiceResolutionExtraBlockLabel(duration)}`:'';return kind==='extension'?practiceResolutionExtraBlockLabel(duration):`Hitting Only${suffix}: ${Array.isArray(names)?names.join(' + '):names}`}
+function practiceResolutionChoiceLabel(kind,names,duration,extended=false){const suffix=extended?` + ${practiceResolutionExtraBlockLabel(duration)}`:'',label=Array.isArray(names)?names.join(' + '):names;if(kind==='extension')return practiceResolutionExtraBlockLabel(duration);if(kind==='pitcherGroup')return `${names.length} pitchers Hitting Only${suffix}: ${label}`;return `Hitting Only${suffix}: ${label}`}
 function practiceResolutionExtendedPlayers(players,startTime,baseDuration){
  const details=practiceResolutionExtensionDetails(baseDuration);if(!details?.canExtend)return [];
  const base=Number(baseDuration),extendedDuration=details.extendedDuration,baseBlockCount=details.baseBlockCount,extendedBlockCount=details.extendedBlockCount;
@@ -5084,7 +5084,7 @@ function practiceResolutionSnapshotIsCurrentAndValid(r=practiceResolution){
   ...r.pitchers.map(name=>'Hitting Only: '+name),
   ...(r.canExtend?[practiceResolutionExtraBlockLabel(duration)]:[]),
   ...r.combinedPitchers.map(name=>practiceResolutionChoiceLabel('pitcher',name,duration,true)),
-  ...r.pitcherGroups.map(group=>'Hitting Only: '+group.join(' + ')),
+  ...r.pitcherGroups.map(group=>practiceResolutionChoiceLabel('pitcherGroup',group,duration)),
   ...r.combinedPitcherGroups.map(group=>practiceResolutionChoiceLabel('pitcherGroup',group,duration,true)),
  ]);
  const candidateNoticeEntries=Object.entries(r.candidateNotices);
@@ -5162,8 +5162,8 @@ function practiceResolutionModal(){
  const extraBlockLabel=practiceResolutionExtraBlockLabel(r.durationMinutes),extensionDetails=practiceResolutionExtensionDetails(r.durationMinutes);
  const pitchers=(r.pitchers||[]).map(name=>`<label class="practice-resolution-pitcher"><input type="radio" name="practiceResolutionPitcher" value="${esc(name)}"><span><b>${esc(practiceFirstName(name))}</b><small>Hitting Only · this practice only</small></span></label>`).join('');
  const combinedPitchers=(r.combinedPitchers||[]).map(name=>`<label class="practice-resolution-pitcher"><input type="radio" name="practiceResolutionCombinedPitcher" value="${esc(name)}"><span><b>${esc(practiceFirstName(name))}</b><small>Hitting Only + Emergency ${esc(extraBlockLabel)}</small></span></label>`).join('');
- const pitcherGroups=(r.pitcherGroups||[]).map(group=>`<label class="practice-resolution-pitcher"><input type="checkbox" name="practiceResolutionPitcherGroup" value="${esc(JSON.stringify(group))}"><span><b>${esc(group.map(practiceFirstName).join(' + '))}</b><small>Hitting Only · this practice only</small></span></label>`).join('');
- const combinedPitcherGroups=(r.combinedPitcherGroups||[]).map(group=>`<label class="practice-resolution-pitcher"><input type="checkbox" name="practiceResolutionCombinedPitcherGroup" value="${esc(JSON.stringify(group))}"><span><b>${esc(group.map(practiceFirstName).join(' + '))}</b><small>Hitting Only + Emergency ${esc(extraBlockLabel)}</small></span></label>`).join('');
+ const pitcherGroups=(r.pitcherGroups||[]).map(group=>`<label class="practice-resolution-pitcher"><input type="checkbox" name="practiceResolutionPitcherGroup" value="${esc(JSON.stringify(group))}"><span><b>${group.length} pitchers · ${esc(group.map(practiceFirstName).join(' + '))}</b><small>Hitting Only · this practice only</small></span></label>`).join('');
+ const combinedPitcherGroups=(r.combinedPitcherGroups||[]).map(group=>`<label class="practice-resolution-pitcher"><input type="checkbox" name="practiceResolutionCombinedPitcherGroup" value="${esc(JSON.stringify(group))}"><span><b>${group.length} pitchers · ${esc(group.map(practiceFirstName).join(' + '))}</b><small>Hitting Only + Emergency ${esc(extraBlockLabel)}</small></span></label>`).join('');
  const catchers=(r.catchers||[]).map(name=>`<label class="practice-resolution-pitcher"><input type="radio" name="practiceResolutionCatcher" value="${esc(name)}"><span><b>${esc(practiceFirstName(name))}</b><small>Not Catching · this practice only</small></span></label>`).join('');
  const combinedCatchers=(r.combinedCatchers||[]).map(name=>`<label class="practice-resolution-pitcher"><input type="radio" name="practiceResolutionCombinedCatcher" value="${esc(name)}"><span><b>${esc(practiceFirstName(name))}</b><small>Not Catching + Emergency ${esc(extraBlockLabel)}</small></span></label>`).join('');
  const notices=(r.notices||[]).map(note=>`<li>${esc(note)}</li>`).join('');
@@ -7144,8 +7144,8 @@ function bindPractice(){
    const addPitcherGroups=(size,start,chosen)=>{
     if(chosen.length===size){
      const group=chosen.map(index=>availablePitchers[index].name).sort((a,b)=>a.localeCompare(b));
-     candidateQueue.push({kind:'pitcherGroup',names:group,duration:baseDuration,label:'Hitting Only: '+group.join(' + ')});
-     if(extendedDuration!==null)candidateQueue.push({kind:'pitcherGroup',names:group,duration:extendedDuration,label:'Hitting Only + '+extraBlockLabel+': '+group.join(' + ')});
+     candidateQueue.push({kind:'pitcherGroup',names:group,duration:baseDuration,label:practiceResolutionChoiceLabel('pitcherGroup',group,baseDuration)});
+     if(extendedDuration!==null)candidateQueue.push({kind:'pitcherGroup',names:group,duration:extendedDuration,label:practiceResolutionChoiceLabel('pitcherGroup',group,baseDuration,true)});
      return;
     }
     for(let index=start;index<=availablePitchers.length-(size-chosen.length);index++)addPitcherGroups(size,index+1,[...chosen,index]);
@@ -7179,7 +7179,7 @@ function bindPractice(){
      ...verified.pitchers.map(name=>'Hitting Only: '+name),
      ...(verified.canExtend?[practiceResolutionExtraBlockLabel(baseDuration)]:[]),
      ...verified.combinedPitchers.map(name=>practiceResolutionChoiceLabel('pitcher',name,baseDuration,true)),
-     ...verified.pitcherGroups.map(group=>'Hitting Only: '+group.join(' + ')),
+     ...verified.pitcherGroups.map(group=>practiceResolutionChoiceLabel('pitcherGroup',group,duration)),
      ...verified.combinedPitcherGroups.map(group=>practiceResolutionChoiceLabel('pitcherGroup',group,baseDuration,true)),
     ]);
     const candidateNotices=Object.fromEntries(Object.entries(verified.candidateNotices).filter(([label])=>allowedCandidateLabels.has(label)).sort(([a],[b])=>a.localeCompare(b)));
@@ -7221,7 +7221,7 @@ function bindPractice(){
      if(!r.errors.length)return fail('missing-errors');
      if(!r.candidateNotices||typeof r.candidateNotices!=='object'||Array.isArray(r.candidateNotices))return fail('candidate-notices-shape');
      const proto=Object.getPrototypeOf(r.candidateNotices);if(proto!==Object.prototype&&proto!==null)return fail('candidate-notices-prototype');
-     const labels=new Set([...r.pitchers.map(name=>'Hitting Only: '+name),...r.catchers.map(name=>'Not Catching: '+name),...(r.canExtend?[practiceResolutionExtraBlockLabel(duration)]:[]),...r.combinedPitchers.map(name=>practiceResolutionChoiceLabel('pitcher',name,duration,true)),...r.combinedCatchers.map(name=>'Not Catching + Block 11: '+name),...r.pitcherGroups.map(group=>'Hitting Only: '+group.join(' + ')),...r.combinedPitcherGroups.map(group=>practiceResolutionChoiceLabel('pitcherGroup',group,duration,true))]);
+     const labels=new Set([...r.pitchers.map(name=>'Hitting Only: '+name),...r.catchers.map(name=>'Not Catching: '+name),...(r.canExtend?[practiceResolutionExtraBlockLabel(duration)]:[]),...r.combinedPitchers.map(name=>practiceResolutionChoiceLabel('pitcher',name,duration,true)),...r.combinedCatchers.map(name=>'Not Catching + Block 11: '+name),...r.pitcherGroups.map(group=>practiceResolutionChoiceLabel('pitcherGroup',group,duration)),...r.combinedPitcherGroups.map(group=>practiceResolutionChoiceLabel('pitcherGroup',group,duration,true))]);
      const entries=Object.entries(r.candidateNotices);
      if(entries.some(([label,values])=>!labels.has(label)||!Array.isArray(values)||values.some(value=>typeof value!=='string'||value.trim()!==value||!value)))return fail('candidate-notices-values');
      if(entries.length!==labels.size||[...labels].some(label=>!Object.prototype.hasOwnProperty.call(r.candidateNotices,label)))return fail('candidate-notices-coverage');
