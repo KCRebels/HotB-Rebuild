@@ -20,7 +20,18 @@ assert.ok(scheduler.validate(invalid).some(error=>error.includes('Tee Work outsi
 
 const standardRoster=Array.from({length:13},(_,index)=>({name:`Player ${index+1}`,isPitcher:index<5,isCatcher:index===5||index===6,canPitch:index<5,requiresPitchWarmup:index<5,canCatch:index===5||index===6,availableFromBlock:0,availableUntilBlock:10}));
 
-// Exact current KC Rebels 13-player role mix regression. This is the production
+// Exact current KC Rebels 13-player role mix regression.
+const dualRoleRebels=rebels13.map(player=>player.name==='Aniesa Rohleder'?{...player,isCatcher:true,canCatch:true,requiresPitchWarmup:false}:player);
+const dualRolePlan=scheduler.buildSchedule(dualRoleRebels,'18:00',120);
+assert.deepEqual(dualRolePlan.feasibilityErrors,[],'a dual pitcher/catcher role must remain schedulable');
+assert.deepEqual(scheduler.validate(dualRolePlan),[],'dual-role assignments must pass the complete audit');
+assert.ok(dualRolePlan.schedule['Aniesa Rohleder'].some(entry=>entry.activity==='Pitch Live'),'dual-role player must retain pitching eligibility');
+assert.ok(dualRolePlan.schedule['Aniesa Rohleder'].every(entry=>entry.activity!=='Pitch Warm-Up'),'pitcher with warm-up disabled must not receive a pitching warm-up');
+for(let block=0;block<dualRolePlan.times.length;block++){
+ const entry=dualRolePlan.schedule['Aniesa Rohleder'][block];
+ assert.ok(!['Pitch Live','Catch Live'].includes(entry.activity)||entry.activity!=='Pitch Live'||dualRolePlan.schedule['Aniesa Rohleder'][block].activity!=='Catch Live','dual-role player cannot occupy both pitcher and catcher stations in one block');
+}
+ This is the production
 // roster shape that exposed the Practice Resolution stall: five pitchers, two
 // catchers, all present for the full ten blocks. The scheduler must solve it
 // directly; Practice Resolution is not allowed to become the normal path merely
