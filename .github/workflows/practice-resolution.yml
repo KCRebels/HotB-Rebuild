@@ -4,6 +4,7 @@ on:
     branches: [main, lickel-practice-rules-overhaul]
     paths:
       - 'app.js'
+      - 'app-coach-rebels-portals-v10.js'
       - 'app-navtest-live-v20.js'
       - 'styles.css'
       - 'team-jenkins-practice-only.test.js'
@@ -35,6 +36,7 @@ jobs:
       - name: Check production JavaScript syntax
         run: |
           node --check app.js
+          node --check app-coach-rebels-portals-v10.js
           node --check app-navtest-live-v20.js
           node --check practice-scheduler.js
           node --check practice-session.js
@@ -55,10 +57,14 @@ jobs:
         run: node pwa-update.test.js
       - name: Verify deployed bundle markers
         run: |
-          grep -q "practice-scheduler.js?v=20261213-72min-tunnels2" index.html
+          grep -q "practice-scheduler.js?v=20261215-equalblocks1" index.html
+          grep -q "app-coach-rebels-portals-v10.js?v=20261215-lickel-resolution-equalblocks1" index.html
+          grep -q "const BUILD_VERSION = '2026.12.15.563';" service-worker.js
           grep -q "pwa-update.js?v=20261213-72min-tunnels" index.html
           grep -q "manifest.webmanifest?v=20260930-pwa531" index.html
           grep -q '"start_url": "./?source=pwa&launch=530"' manifest.webmanifest
           grep -q 'id="hotbBuildMarker"' index.html
           ! grep -q "Drill recommendations will appear here" app-navtest-live-v20.js
           ! grep -q "Finalizing Resolution" app.js
+          ! grep -q "availableCatchers.forEach(player=>candidateQueue.push({kind:'catcher'" app-coach-rebels-portals-v10.js
+          ! grep -q "Not Catching: '+player.name" app-coach-rebels-portals-v10.js
