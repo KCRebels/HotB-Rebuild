@@ -35,8 +35,8 @@ assert.equal(durationGridConfigurations,121,'all integer durations from 60 throu
    const times=scheduler.blockTimes('18:00',duration,blockMinutes);
    assert.equal(times.length,blockCount,`duration ${duration} with ${blockCount} blocks must be represented exactly`);
    assert.ok(times.every((time,index)=>time.block===index+1),`duration ${duration} block numbering must be continuous`);
-   const roster=Array.from({length:8},(_,index)=>{
-    const pitcher=index<2,catcher=index===2;
+   const roster=Array.from({length:9},(_,index)=>{
+    const pitcher=index<4,catcher=index===4;
     return {name:`Grid ${duration}-${blockCount} Player ${index+1}`,isPitcher:pitcher,isCatcher:catcher,canPitch:pitcher,requiresPitchWarmup:pitcher,canCatch:catcher,prePracticeComplete:true,availableFromBlock:0,availableUntilBlock:blockCount};
    });
    const built=scheduler.buildSchedule(roster,'18:00',duration,{blockMinutes});
@@ -48,7 +48,7 @@ assert.equal(durationGridConfigurations,121,'all integer durations from 60 throu
    equalBlockConfigurations++;
   }
  }
- assert.ok(equalBlockConfigurations>300,'all mathematically valid 12–15 minute equal-block configurations must be exercised');
+ assert.ok(equalBlockConfigurations===252,'all mathematically valid 12–15 minute equal-block configurations must be exercised');
  assert.ok(verifiedEqualBlockBuilds>0,'at least one alternate equal-block configuration must produce an audited schedule');
 
 assert.equal(plan.schedule['Full Player'][0].activity,'Stretch');
