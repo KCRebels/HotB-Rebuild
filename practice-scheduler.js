@@ -10,7 +10,7 @@
   if(!Number.isInteger(duration)||duration<60||duration>180)return null;
   const blockCount=Math.floor(duration/BLOCK_MINUTES),blockMinutes=duration/blockCount,extendedDuration=duration+blockMinutes;
   if(blockCount<4||blockCount>MAX_BLOCK_COUNT||blockMinutes<12||blockMinutes>15)return null;
-  return {baseDuration:duration,baseBlockCount:blockCount,blockMinutes,extendedDuration,extendedBlockCount:blockCount+1,canExtend:blockCount<MAX_BLOCK_COUNT&&extendedDuration<=180+1e-7};
+  return {baseDuration:duration,baseBlockCount:blockCount,blockMinutes,extendedDuration,extendedBlockCount:blockCount+1,canExtend:blockCount<MAX_BLOCK_COUNT&&Number.isInteger(extendedDuration)&&extendedDuration<=180};
  };
  const fixedActivities=['Stretch','Tee Work'];
  const pad=value=>String(value).padStart(2,'0');
