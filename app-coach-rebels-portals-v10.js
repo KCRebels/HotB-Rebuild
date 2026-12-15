@@ -7138,14 +7138,22 @@ function bindPractice(){
     const normalized=practicePlayerModel(live,accommodation,startTime,durationMinutes);
     return {...normalized};
    });
-   const candidateQueue=[];
+   const candidateQueue=[],minimumGroupSize={120:Infinity,132:Infinity};
    availablePitchers.forEach(player=>candidateQueue.push({kind:'pitcher',name:player.name,duration:120,label:'Hitting Only: '+player.name}));
-   for(let mask=1;mask<(1<<availablePitchers.length);mask++){
-    const group=availablePitchers.filter((player,index)=>mask&(1<<index)).map(player=>player.name).sort((a,b)=>a.localeCompare(b));
-    if(group.length>=2){candidateQueue.push({kind:'pitcherGroup',names:group,duration:120,label:'Hitting Only: '+group.join(' + ')});candidateQueue.push({kind:'pitcherGroup',names:group,duration:132,label:'Hitting Only + Block 11: '+group.join(' + ')});}
-   }
    candidateQueue.push({kind:'extension',name:null,duration:132,label:'Block 11'});
    availablePitchers.forEach(player=>candidateQueue.push({kind:'pitcher',name:player.name,duration:132,label:'Hitting Only + Block 11: '+player.name}));
+   // Check every identity combination at the smallest successful group size only.
+   // Apply accepts groups of 2–5; larger groups can never be authorized.
+   const addPitcherGroups=(size,start,chosen)=>{
+    if(chosen.length===size){
+     const group=chosen.map(index=>availablePitchers[index].name).sort((a,b)=>a.localeCompare(b));
+     candidateQueue.push({kind:'pitcherGroup',names:group,duration:120,label:'Hitting Only: '+group.join(' + ')});
+     candidateQueue.push({kind:'pitcherGroup',names:group,duration:132,label:'Hitting Only + Block 11: '+group.join(' + ')});
+     return;
+    }
+    for(let index=start;index<=availablePitchers.length-(size-chosen.length);index++)addPitcherGroups(size,index+1,[...chosen,index]);
+   };
+   for(let size=2;size<=Math.min(5,availablePitchers.length);size++)addPitcherGroups(size,0,[]);
    const verified={pitchers:[],catchers:[],canExtend:false,combinedPitchers:[],combinedCatchers:[],pitcherGroups:[],combinedPitcherGroups:[],candidateNotices:{}};
    let candidateIndex=0;
    const verifyCandidate=item=>{
@@ -7332,9 +7340,12 @@ function bindPractice(){
     if(resolutionCandidateCancelled||!shell.isConnected)return;
     if(candidateIndex>=candidateQueue.length){finalizeCandidates();return}
     const item=candidateQueue[candidateIndex++];
+    if(item.kind==='pitcherGroup'&&item.names.length>minimumGroupSize[item.duration]){setTimeout(runNextCandidate,0);return}
     try{
      const plan=verifyCandidate(item);
      if(plan){
+      if(item.kind==='pitcher')minimumGroupSize[item.duration]=1;
+      else if(item.kind==='pitcherGroup')minimumGroupSize[item.duration]=Math.min(minimumGroupSize[item.duration],item.names.length);
       verified.candidateNotices[item.label]=[...new Set((plan.fallbackWarnings||[]).map(value=>String(value||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
       if(item.kind==='pitcher'&&item.duration===120)verified.pitchers.push(item.name);
       else if(item.kind==='catcher'&&item.duration===120)verified.catchers.push(item.name);
