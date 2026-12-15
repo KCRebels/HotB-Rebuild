@@ -6370,7 +6370,6 @@ function bindPractice(){
     // Resolution 510: prefer the least invasive verified solution. If the same role
     // change works without Block 11, do not persist/present its extended duplicate.
     verified.combinedPitchers=verified.combinedPitchers.filter(name=>!verified.pitchers.includes(name));
-    verified.combinedCatchers=verified.combinedCatchers.filter(name=>!verified.catchers.includes(name));
     const allowedCandidateLabels=new Set([
      ...verified.pitchers.map(name=>'Hitting Only: '+name),
      ...(verified.canExtend?['Block 11']:[]),
