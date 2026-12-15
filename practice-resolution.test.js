@@ -56,6 +56,7 @@ assert.ok(productionSource.includes("unauthorized-catcher-choice"),'deployed coa
 assert.ok(productionSource.includes("combinedPitcherGroups"),'deployed coach bundle must include multi-pitcher Block 11 choices');
 assert.ok(productionSource.includes("applyPracticePitcherGroupResolution"),'deployed coach bundle must apply verified pitcher groups');
 assert.ok(productionSource.includes("for(let mask=1;mask<(1<<availablePitchers.length);mask++)"),'deployed coach bundle must check every pitcher subset');
+assert.ok(productionSource.includes("![...r.pitcherGroups,...r.combinedPitcherGroups].every(group=>group.every(exactIdentity))"),'deployed coach bundle must recheck exact identities for all selected pitchers');
 assert.ok(productionSource.includes("Math.floor(duration/12)"),'deployed coach availability must use equal-duration blocks');
 
 // Execute the deployed availability calculator across every supported duration.
