@@ -4953,15 +4953,26 @@ function practiceBuildNoticeModal(){
 }
 function practiceDurationIsValid(value){return !!window.HotBPracticeScheduler?.preferredBlockMinutes?.(Number(value))}
 function practiceResolutionExtensionDetails(duration){
- const base=Number(duration),minutes=window.HotBPracticeScheduler?.preferredBlockMinutes?.(base)||0;
+ const scheduler=window.HotBPracticeScheduler,base=Number(duration),minutes=scheduler?.preferredBlockMinutes?.(base)||0;
  if(!minutes)return null;
  const blockCount=base/minutes,roster=practiceAttendanceRoster(),selected=Array.isArray(practiceSetupState.selectedNames)?practiceSetupState.selectedNames:roster.map(player=>player.name);
- const players=selected.map(name=>roster.find(player=>player.name===name)).filter(Boolean).map(player=>practicePlayerModel(player,practiceSetupState.accommodations?.[player.name]||practiceAccommodation(player),practiceSetupState.startTime,base));
- const active=players.filter(player=>player.availableFromBlock<player.availableUntilBlock),ordinary=active.filter(player=>!player.prePracticeComplete).length,pitchers=active.filter(player=>player.canPitch).length;
- const shortTunnel=base===72&&active.length===10;
- const plannedSessions=pitchers?Math.max(shortTunnel?Math.min(pitchers,3):pitchers,Math.ceil(active.length/(shortTunnel?4:3))):0;
- const requiredBlocks=Math.max(blockCount+1,Math.ceil(Math.max(0,ordinary-2)/6)+2+plannedSessions);
- return window.HotBPracticeScheduler.extensionDetails(base,requiredBlocks)||null;
+ const source=selected.map(name=>roster.find(player=>player.name===name)).filter(Boolean).map(player=>practicePlayerModel(player,practiceSetupState.accommodations?.[player.name]||practiceAccommodation(player),practiceSetupState.startTime,base));
+ if(source.length!==selected.length)return null;
+ const originalEnd=practiceEndValue(practiceSetupState.startTime,base);
+ for(let count=blockCount+1;count<=15;count++){
+  const details=scheduler.extensionDetails(base,count);if(!details?.canExtend)continue;
+  const extendedEnd=practiceEndValue(practiceSetupState.startTime,details.extendedDuration);
+  const players=source.map(player=>{
+   const departure=player.departureTime||originalEnd,stays=Number(player.availableUntilBlock)===blockCount&&departure===originalEnd;
+   const next={...player,...(stays?{departureTime:extendedEnd}:{})};
+   const availability=practiceAvailability(practiceSetupState.startTime,details.extendedDuration,next.arrivalTime,next.departureTime,minutes);
+   return {...next,availableFromBlock:availability.availableFromBlock,availableUntilBlock:availability.availableUntilBlock};
+  });
+  if(players.some(player=>player.availableFromBlock<0||player.availableUntilBlock<0||player.availableFromBlock>=player.availableUntilBlock))continue;
+  const plan=scheduler.buildSchedule(players,practiceSetupState.startTime,details.extendedDuration,{noPitchersMode:null,blockMinutes:minutes});
+  if(plan&&!plan.feasibilityErrors?.length&&Array.isArray(scheduler.validate(plan))&&!scheduler.validate(plan).length)return details;
+ }
+ return null;
 }
 function practiceResolutionExtraBlockLabel(duration){const details=practiceResolutionExtensionDetails(duration);return `Block ${details?.extendedBlockCount??Math.floor(Number(duration)/12)+1}`}
 function practiceResolutionChoiceLabel(kind,names,duration,extended=false){const suffix=extended?` + ${practiceResolutionExtraBlockLabel(duration)}`:'',label=Array.isArray(names)?names.join(' + '):names;if(kind==='extension')return practiceResolutionExtraBlockLabel(duration);if(kind==='pitcherGroup')return `${names.length} pitchers Hitting Only${suffix}: ${label}`;return `Hitting Only${suffix}: ${label}`}
@@ -5113,7 +5124,7 @@ function practiceResolutionSnapshotIsCurrentAndValid(r=practiceResolution){
  if(candidateNoticeEntries.some(([,values])=>!canonicalStringList(values)))return false;
  if(candidateNoticeEntries.some(([label],index)=>index>0&&candidateNoticeEntries[index-1][0].localeCompare(label)>0))return false;
  const choiceKeys=['pitchers','catchers','combinedPitchers','combinedCatchers'];
- if(!choiceKeys.every(key=>canonicalStringList(r[key])&&r[key].every(name=>verifiedNames.has(name)))||![...r.pitcherGroups,...r.combinedPitcherGroups].some(group=>group.some(name=>!verifiedNames.has(name))))return false;
+ if(!choiceKeys.every(key=>canonicalStringList(r[key])&&r[key].every(name=>verifiedNames.has(name)))||[...r.pitcherGroups,...r.combinedPitcherGroups].some(group=>group.some(name=>!verifiedNames.has(name))))return false;
  // Each named alternative must also have exactly one verified player and exactly
  // one live attendance record. This is intentionally repeated at snapshot load so
  // persisted/reloaded Resolution data cannot rely on a later Apply-time lookup.
