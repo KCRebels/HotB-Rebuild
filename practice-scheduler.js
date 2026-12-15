@@ -11,7 +11,7 @@
   const duration=Number(value),blockMinutes=preferredBlockMinutes(duration);
   if(!blockMinutes)return null;
   const blockCount=duration/blockMinutes,extendedDuration=duration+blockMinutes;
-  return {baseDuration:duration,baseBlockCount:blockCount,blockMinutes,extendedDuration,extendedBlockCount:blockCount+1,canExtend:blockCount<MAX_BLOCK_COUNT&&extendedDuration<=180&&preferredBlockMinutes(extendedDuration)===blockMinutes};
+  return {baseDuration:duration,baseBlockCount:blockCount,blockMinutes,extendedDuration,extendedBlockCount:blockCount+1,canExtend:blockCount<MAX_BLOCK_COUNT&&extendedDuration<=180};
  };
  const fixedActivities=['Stretch','Tee Work'];
  const pad=value=>String(value).padStart(2,'0');
