@@ -5162,8 +5162,8 @@ function practiceResolutionModal(){
  if(!practiceResolutionSnapshotIsCurrentAndValid(r))return `<div class="modal-backdrop"><div class="modal practice-resolution-modal"><div class="modal-header"><div><div class="small info-kicker">PRACTICE RESOLUTION</div><h2>Verification data changed</h2></div></div><p>HotB will not display or apply coaching choices from incomplete or inconsistent Practice Resolution data.</p><button class="btn block" id="returnPracticeAttendance">Return to Practice Setup</button></div></div>`;
  const pitchers=(r.pitchers||[]).map(name=>`<label class="practice-resolution-pitcher"><input type="radio" name="practiceResolutionPitcher" value="${esc(name)}"><span><b>${esc(practiceFirstName(name))}</b><small>Hitting Only · this practice only</small></span></label>`).join('');
  const combinedPitchers=(r.combinedPitchers||[]).map(name=>`<label class="practice-resolution-pitcher"><input type="radio" name="practiceResolutionCombinedPitcher" value="${esc(name)}"><span><b>${esc(practiceFirstName(name))}</b><small>Hitting Only + Emergency Block 11</small></span></label>`).join('');
- const pitcherGroups=(r.pitcherGroups||[]).map(group=>`<label class="practice-resolution-pitcher"><input type="checkbox" name="practiceResolutionPitcherGroup" value="${esc(group.join('|'))}"><span><b>${esc(group.map(practiceFirstName).join(' + '))}</b><small>Hitting Only · this practice only</small></span></label>`).join('');
- const combinedPitcherGroups=(r.combinedPitcherGroups||[]).map(group=>`<label class="practice-resolution-pitcher"><input type="checkbox" name="practiceResolutionCombinedPitcherGroup" value="${esc(group.join('|'))}"><span><b>${esc(group.map(practiceFirstName).join(' + '))}</b><small>Hitting Only + Emergency Block 11</small></span></label>`).join('');
+ const pitcherGroups=(r.pitcherGroups||[]).map(group=>`<label class="practice-resolution-pitcher"><input type="checkbox" name="practiceResolutionPitcherGroup" value="${esc(JSON.stringify(group))}"><span><b>${esc(group.map(practiceFirstName).join(' + '))}</b><small>Hitting Only · this practice only</small></span></label>`).join('');
+ const combinedPitcherGroups=(r.combinedPitcherGroups||[]).map(group=>`<label class="practice-resolution-pitcher"><input type="checkbox" name="practiceResolutionCombinedPitcherGroup" value="${esc(JSON.stringify(group))}"><span><b>${esc(group.map(practiceFirstName).join(' + '))}</b><small>Hitting Only + Emergency Block 11</small></span></label>`).join('');
  const catchers=(r.catchers||[]).map(name=>`<label class="practice-resolution-pitcher"><input type="radio" name="practiceResolutionCatcher" value="${esc(name)}"><span><b>${esc(practiceFirstName(name))}</b><small>Not Catching · this practice only</small></span></label>`).join('');
  const combinedCatchers=(r.combinedCatchers||[]).map(name=>`<label class="practice-resolution-pitcher"><input type="radio" name="practiceResolutionCombinedCatcher" value="${esc(name)}"><span><b>${esc(practiceFirstName(name))}</b><small>Not Catching + Emergency Block 11</small></span></label>`).join('');
  const notices=(r.notices||[]).map(note=>`<li>${esc(note)}</li>`).join('');
@@ -6010,12 +6010,12 @@ function bind(){
   });
   $('#applyPracticeExtensionResolution')?.addEventListener('click',()=>{if(!resolutionStillCurrent())return;runVerifiedResolutionApply(snapshot=>authorizedResolutionExpectedState(null,null,true,snapshot))});
   $('#applyPracticePitcherGroupResolution')?.addEventListener('click',()=>{if(!resolutionStillCurrent())return;
-   const picked=[...document.querySelectorAll('input[name="practiceResolutionPitcherGroup"]:checked')].map(input=>input.value.split('|'));
+   const picked=[...document.querySelectorAll('input[name="practiceResolutionPitcherGroup"]:checked')].map(input=>{try{return JSON.parse(input.value)}catch(_){return null}}).filter(Array.isArray);
    if(picked.length!==1){alert('Choose one verified group of pitchers.');return}
    runVerifiedResolutionApply(snapshot=>authorizedResolutionExpectedState('pitchers',picked[0],false,snapshot));
   });
   $('#applyPracticeCombinedPitcherGroupResolution')?.addEventListener('click',()=>{if(!resolutionStillCurrent())return;
-   const picked=[...document.querySelectorAll('input[name="practiceResolutionCombinedPitcherGroup"]:checked')].map(input=>input.value.split('|'));
+   const picked=[...document.querySelectorAll('input[name="practiceResolutionCombinedPitcherGroup"]:checked')].map(input=>{try{return JSON.parse(input.value)}catch(_){return null}}).filter(Array.isArray);
    if(picked.length!==1){alert('Choose one verified group of pitchers.');return}
    runVerifiedResolutionApply(snapshot=>authorizedResolutionExpectedState('pitchers',picked[0],true,snapshot));
   });
