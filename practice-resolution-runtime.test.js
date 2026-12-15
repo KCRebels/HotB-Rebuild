@@ -945,8 +945,10 @@ console.log('Resolution 548 restart canonicalization regression passed.');
  assert.match(branch,/authorizedResolutionExpectedState\(null,null,true,snapshot\)/,'Block 11 must use sealed expected-state authorization');
  assert.match(branch,/authorizedResolutionExpectedState\('pitcher',picked,true,snapshot\)/,'Hitting Only + Block 11 must use sealed expected-state authorization');
  assert.match(branch,/authorizedResolutionExpectedState\('catcher',picked,true,snapshot\)/,'Not Catching + Block 11 must use sealed expected-state authorization');
+ assert.match(branch,/authorizedResolutionExpectedState\('pitchers',picked\[0\],false,snapshot\)/,'multiple pitchers must use sealed expected-state authorization');
+ assert.match(branch,/authorizedResolutionExpectedState\('pitchers',picked\[0\],true,snapshot\)/,'multiple pitchers + Block 11 must use sealed expected-state authorization');
  const applies=branch.match(/runVerifiedResolutionApply\(/g)||[];
- assert.equal(applies.length,5,'all five verified choice families must share the direct Apply transaction');
+ assert.equal(applies.length,7,'all seven verified choice families must share the direct Apply transaction');
 }
 console.log('Resolution 549 all-choice Apply wiring regression passed.');
 
