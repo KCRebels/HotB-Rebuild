@@ -4339,10 +4339,8 @@ function practiceResolutionSnapshotIsCurrentAndValid(r=practiceResolution){
  if(candidatePrototype!==Object.prototype&&candidatePrototype!==null)return false;
  const allowedCandidateLabels=new Set([
   ...r.pitchers.map(name=>'Hitting Only: '+name),
-  ...r.catchers.map(name=>'Not Catching: '+name),
   ...(r.canExtend?['Block 11']:[]),
   ...r.combinedPitchers.map(name=>'Hitting Only + Block 11: '+name),
-  ...r.combinedCatchers.map(name=>'Not Catching + Block 11: '+name)
  ]);
  const candidateNoticeEntries=Object.entries(r.candidateNotices);
  if(candidateNoticeEntries.some(([label,values])=>!allowedCandidateLabels.has(label)||!Array.isArray(values)||values.some(value=>typeof value!=='string'||value.trim()!==value||!value)))return false;
@@ -6350,10 +6348,8 @@ function bindPractice(){
    });
    const candidateQueue=[];
    availablePitchers.forEach(player=>candidateQueue.push({kind:'pitcher',name:player.name,duration:120,label:'Hitting Only: '+player.name}));
-   availableCatchers.forEach(player=>candidateQueue.push({kind:'catcher',name:player.name,duration:120,label:'Not Catching: '+player.name}));
    candidateQueue.push({kind:'extension',name:null,duration:132,label:'Block 11'});
    availablePitchers.forEach(player=>candidateQueue.push({kind:'pitcher',name:player.name,duration:132,label:'Hitting Only + Block 11: '+player.name}));
-   availableCatchers.forEach(player=>candidateQueue.push({kind:'catcher',name:player.name,duration:132,label:'Not Catching + Block 11: '+player.name}));
    const verified={pitchers:[],catchers:[],canExtend:false,combinedPitchers:[],combinedCatchers:[],candidateNotices:{}};
    let candidateIndex=0;
    const verifyCandidate=item=>{
@@ -6376,10 +6372,8 @@ function bindPractice(){
     verified.combinedCatchers=verified.combinedCatchers.filter(name=>!verified.catchers.includes(name));
     const allowedCandidateLabels=new Set([
      ...verified.pitchers.map(name=>'Hitting Only: '+name),
-     ...verified.catchers.map(name=>'Not Catching: '+name),
      ...(verified.canExtend?['Block 11']:[]),
      ...verified.combinedPitchers.map(name=>'Hitting Only + Block 11: '+name),
-     ...verified.combinedCatchers.map(name=>'Not Catching + Block 11: '+name)
     ]);
     const candidateNotices=Object.fromEntries(Object.entries(verified.candidateNotices).filter(([label])=>allowedCandidateLabels.has(label)).sort(([a],[b])=>a.localeCompare(b)));
     const hasChoice=!!(verified.pitchers.length||verified.catchers.length||verified.canExtend||verified.combinedPitchers.length||verified.combinedCatchers.length);
