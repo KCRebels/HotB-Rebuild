@@ -3069,7 +3069,7 @@ function practiceAttendanceRoster(){return [...db.roster,...practiceGuestPlayers
 function guestRolePosition(role){return role==='Pitcher'?'P':role==='Catcher'?'C':'UT'}
 function practicePlayerByName(name){return practiceAttendanceRoster().find(player=>player.name===name)}
 function practiceAvailability(startTime,durationMinutes,arrival,departure,requestedBlockMinutes=null){
-  const start=practiceTimeMinutes(startTime),duration=Number(durationMinutes),defaultBlockCount=Number.isInteger(duration)&&duration>=60&&duration<=180?Math.floor(duration/12):0,defaultBlockMinutes=defaultBlockCount?duration/defaultBlockCount:0,blockMinutes=requestedBlockMinutes===null?defaultBlockMinutes:Number(requestedBlockMinutes),blockCount=Number.isFinite(blockMinutes)&&blockMinutes>=12&&blockMinutes<=15?Math.round(duration/blockMinutes):0;
+  const start=practiceTimeMinutes(startTime),duration=Number(durationMinutes),defaultBlockMinutes=window.HotBPracticeScheduler?.preferredBlockMinutes?.(duration)||0,blockMinutes=requestedBlockMinutes===null?defaultBlockMinutes:Number(requestedBlockMinutes),blockCount=Number.isFinite(blockMinutes)&&blockMinutes>=12&&blockMinutes<=15?Math.round(duration/blockMinutes):0;
   if(blockCount<4||blockCount>15||Math.abs(blockCount*blockMinutes-duration)>1e-7)return {availableFromBlock:-1,availableUntilBlock:-1};
  const arrive=practiceTimeMinutes(arrival||startTime),leave=practiceTimeMinutes(departure||practiceEndValue(startTime,durationMinutes));
  if(start===null||!blockCount||arrive===null||leave===null)return {availableFromBlock:-1,availableUntilBlock:-1};
@@ -4951,7 +4951,7 @@ function practiceBuildNoticeModal(){
  const notices=practicePlan?.buildNotices||[];if(!notices.length)return'';
  return `<div class="modal-backdrop"><div class="modal practice-resolution-modal"><div class="modal-header"><div><div class="small info-kicker">PRACTICE BUILD NOTICE</div><h2>HotB built the practice</h2></div></div><p class="practice-resolution-intro">No coaching decision is required. HotB used the following allowed fallback${notices.length===1?'':'s'} to keep every hard practice rule intact.</p><section class="practice-resolution-notices"><ul>${notices.map(note=>`<li>${esc(note)}</li>`).join('')}</ul></section><button class="btn red block" id="acceptPracticeBuildNotice">Continue to Practice Plan</button></div></div>`;
 }
-function practiceDurationIsValid(value){const duration=Number(value);return Number.isInteger(duration)&&duration>=60&&duration<=180}
+function practiceDurationIsValid(value){return !!window.HotBPracticeScheduler?.preferredBlockMinutes?.(Number(value))}
 function practiceResolutionExtensionDetails(duration){return window.HotBPracticeScheduler?.extensionDetails?.(Number(duration))||null}
 function practiceResolutionExtraBlockLabel(duration){const details=practiceResolutionExtensionDetails(duration);return `Block ${details?.extendedBlockCount??Math.floor(Number(duration)/12)+1}`}
 function practiceResolutionChoiceLabel(kind,names,duration,extended=false){const suffix=extended?` + ${practiceResolutionExtraBlockLabel(duration)}`:'',label=Array.isArray(names)?names.join(' + '):names;if(kind==='extension')return practiceResolutionExtraBlockLabel(duration);if(kind==='pitcherGroup')return `${names.length} pitchers Hitting Only${suffix}: ${label}`;return `Hitting Only${suffix}: ${label}`}
@@ -5038,7 +5038,7 @@ function practiceResolutionSnapshotIsCurrentAndValid(r=practiceResolution){
  if(!r||r!==practiceResolution)return false;
  if(typeof r.signature!=='string'||!r.signature||r.signature!==currentPracticeResolutionSignature())return false;
  if(typeof r.decisionSignature!=='string'||!r.decisionSignature||r.decisionSignature!==practiceResolutionDecisionSignature(r))return false;
- const players=Array.isArray(r.practicePlayers)?r.practicePlayers:[],duration=Number(r.durationMinutes),blockCount=practiceDurationIsValid(duration)?Math.floor(duration/12):0,names=players.map(player=>player?.name),verifiedNames=new Set(names);
+ const players=Array.isArray(r.practicePlayers)?r.practicePlayers:[],duration=Number(r.durationMinutes),blockCount=practiceDurationIsValid(duration)?duration/window.HotBPracticeScheduler.preferredBlockMinutes(duration):0,names=players.map(player=>player?.name),verifiedNames=new Set(names);
  if(!blockCount||!players.length||names.length!==verifiedNames.size||Number(practiceSetupState.durationMinutes)!==duration)return false;
  if(!blockCount||!players.length||names.length!==verifiedNames.size)return false;
  if(typeof r.canExtend!=='boolean'||r.noPitchersMode!==null)return false;
@@ -5938,7 +5938,7 @@ function bind(){
    // rebuild starts; deriving expectations from mutable setup after that point can
    // accidentally bless state that was never part of the verified Resolution.
    if(!resolutionSnapshot||!Array.isArray(resolutionSnapshot.practicePlayers)||!resolutionSnapshot.practicePlayers.length)return null;
-   const basePlayers=resolutionSnapshot.practicePlayers,baseDuration=Number(resolutionSnapshot.durationMinutes),extension=practiceResolutionExtensionDetails(baseDuration),durationMinutes=withBlock11?extension?.extendedDuration:baseDuration,blockMinutes=withBlock11?extension?.blockMinutes:baseDuration/Math.floor(baseDuration/12),expectedBlockCount=withBlock11?extension?.extendedBlockCount:Math.floor(baseDuration/12),verifiedStart=String(resolutionSnapshot.startTime||'');
+   const basePlayers=resolutionSnapshot.practicePlayers,baseDuration=Number(resolutionSnapshot.durationMinutes),extension=practiceResolutionExtensionDetails(baseDuration),durationMinutes=withBlock11?extension?.extendedDuration:baseDuration,blockMinutes=withBlock11?extension?.blockMinutes:window.HotBPracticeScheduler.preferredBlockMinutes(baseDuration),expectedBlockCount=withBlock11?extension?.extendedBlockCount:baseDuration/window.HotBPracticeScheduler.preferredBlockMinutes(baseDuration),verifiedStart=String(resolutionSnapshot.startTime||'');
    if(!practiceDurationIsValid(baseDuration)||(withBlock11&&!extension?.canExtend)||!practiceDurationIsValid(durationMinutes)||!verifiedStart)return null;
    const expectedPlayers=withBlock11?practiceResolutionExtendedPlayers(basePlayers,verifiedStart,baseDuration):basePlayers;
    if(expectedPlayers.length!==basePlayers.length||!expectedPlayers.every(player=>{
@@ -7196,7 +7196,7 @@ function bindPractice(){
      if(!r||r!==practiceResolution)return fail('global-transaction');
      if(typeof r.signature!=='string'||!r.signature||r.signature!==currentPracticeResolutionSignature())return fail('source-signature');
      if(typeof r.decisionSignature!=='string'||!r.decisionSignature||r.decisionSignature!==practiceResolutionDecisionSignature(r))return fail('decision-signature');
-     const players=Array.isArray(r.practicePlayers)?r.practicePlayers:[],duration=Number(r.durationMinutes),blockCount=practiceDurationIsValid(duration)?Math.floor(duration/12):0,names=players.map(player=>player?.name),verifiedNames=new Set(names);
+     const players=Array.isArray(r.practicePlayers)?r.practicePlayers:[],duration=Number(r.durationMinutes),blockCount=practiceDurationIsValid(duration)?duration/window.HotBPracticeScheduler.preferredBlockMinutes(duration):0,names=players.map(player=>player?.name),verifiedNames=new Set(names);
      if(!blockCount||!players.length||names.length!==verifiedNames.size)return fail('verified-identity');
      if(typeof r.canExtend!=='boolean'||r.noPitchersMode!==null)return fail('resolution-shape');
      const clockMinutes=value=>{const m=String(value||'').match(/^(\d{2}):(\d{2})$/);if(!m)return null;const h=Number(m[1]),min=Number(m[2]);return h<24&&min<60?h*60+min:null};
