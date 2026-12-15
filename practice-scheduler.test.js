@@ -8,6 +8,11 @@ const plan=scheduler.buildSchedule([fullPlayer,latePlayer],'18:00',120);
 assert.equal(scheduler.blockTimes('18:00',60,15).length,4,'a 60-minute practice may use four equal 15-minute blocks');
 assert.deepEqual(scheduler.blockTimes('18:00',120,11),[],'block lengths below 12 minutes must be rejected');
 assert.deepEqual(scheduler.blockTimes('18:00',120,16),[],'block lengths above 15 minutes must be rejected');
+assert.deepEqual(scheduler.extensionDetails(120),{baseDuration:120,baseBlockCount:10,blockMinutes:12,extendedDuration:132,extendedBlockCount:11,canExtend:true},'the existing 120-minute extension must remain unchanged');
+assert.equal(scheduler.extensionDetails(168).canExtend,true,'a 168-minute practice can extend by one 12-minute block to 180');
+assert.equal(scheduler.extensionDetails(180).canExtend,false,'the 180-minute maximum cannot be extended');
+assert.equal(scheduler.extensionDetails(179),null,'unsupported block grids must not produce extension choices');
+
 const invalidGrid=scheduler.buildSchedule(scenario(9,4,1),'18:00',120,{blockMinutes:11});
 assert.ok(invalidGrid.feasibilityErrors.some(error=>error.includes('4–15 equal blocks of 12–15 minutes')),'an invalid explicit grid must fail with a precise feasibility error');
 assert.ok(scheduler.validate(invalidGrid).length,'the independent validator must reject a malformed explicit grid');
