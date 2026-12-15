@@ -26,7 +26,7 @@ for(const baseDuration of [65,70,120,156,168]){
  assert.equal(plan.times.length,details.extendedBlockCount,'the extended plan must contain exactly one additional block');
 }
 assert.equal(appContext.practiceResolutionExtensionDetails(180).canExtend,false,'maximum duration must not extend');
-assert.equal(appContext.practiceResolutionExtensionDetails(61).canExtend,false,'fractional-minute extension must not be offered');
+assert.equal(appContext.practiceResolutionExtensionDetails(61),null,'unsupported durations must not be offered for extension');
 
 
 function roster(count=13,pitchers=2,catchers=2){
