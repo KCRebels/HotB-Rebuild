@@ -6070,7 +6070,7 @@ function bind(){
    }else{
     // Stale/corrupt Resolution data has no authority to leave emergency Block 11
     // installed when returning to ordinary setup.
-    nextSetup.durationMinutes=Number(verifiedResolution.durationMinutes);
+    nextSetup.durationMinutes=practiceDurationIsValid(nextSetup.durationMinutes)?nextSetup.durationMinutes:120;
    }
 
    const previousSetup=practiceSetupState,previousResolution=practiceResolution,previousModal=modal,previousSession=db.activePracticeSession;
@@ -7197,7 +7197,7 @@ function bindPractice(){
      if(!r||r!==practiceResolution)return fail('global-transaction');
      if(typeof r.signature!=='string'||!r.signature||r.signature!==currentPracticeResolutionSignature())return fail('source-signature');
      if(typeof r.decisionSignature!=='string'||!r.decisionSignature||r.decisionSignature!==practiceResolutionDecisionSignature(r))return fail('decision-signature');
-     const players=Array.isArray(r.practicePlayers)?r.practicePlayers:[],duration=Number(r.durationMinutes),blockCount=duration===120?10:duration===132?11:0,names=players.map(player=>player?.name),verifiedNames=new Set(names);
+     const players=Array.isArray(r.practicePlayers)?r.practicePlayers:[],duration=Number(r.durationMinutes),blockCount=practiceDurationIsValid(duration)?Math.floor(duration/12):0,names=players.map(player=>player?.name),verifiedNames=new Set(names);
      if(!blockCount||!players.length||names.length!==verifiedNames.size)return fail('verified-identity');
      if(typeof r.canExtend!=='boolean'||r.noPitchersMode!==null)return fail('resolution-shape');
      const clockMinutes=value=>{const m=String(value||'').match(/^(\d{2}):(\d{2})$/);if(!m)return null;const h=Number(m[1]),min=Number(m[2]);return h<24&&min<60?h*60+min:null};
