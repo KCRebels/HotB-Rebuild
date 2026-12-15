@@ -4,11 +4,9 @@ const session=require('./practice-session.js');
 const fs=require('node:fs');
 const vm=require('node:vm');
 const appSource=fs.readFileSync('./app.js','utf8');
-const appContext={
- window:{HotBPracticeScheduler:scheduler},
- practiceTimeMinutes(value){const match=String(value||'').match(/^(\\d{2}):(\\d{2})$/);return match?Number(match[1])*60+Number(match[2]):null},
- practiceEndValue(start,duration){const base=this.practiceTimeMinutes(start);if(base===null)return'';const total=(base+Number(duration))%1440;return String(Math.floor(total/60)).padStart(2,'0')+':'+String(total%60).padStart(2,'0')}
-};
+const parsePracticeClock=value=>{const match=String(value||'').match(/^(\\d{2}):(\\d{2})$/);return match?Number(match[1])*60+Number(match[2]):null};
+const endPracticeClock=(start,duration)=>{const base=parsePracticeClock(start);if(base===null)return'';const total=(base+Number(duration))%1440;return String(Math.floor(total/60)).padStart(2,'0')+':'+String(total%60).padStart(2,'0')};
+const appContext={window:{HotBPracticeScheduler:scheduler},practiceTimeMinutes:parsePracticeClock,practiceEndValue:endPracticeClock};
 const availabilityStart=appSource.indexOf('function practiceAvailability('),availabilityEnd=appSource.indexOf('function practicePlayerModel(',availabilityStart);
 const extensionStart=appSource.indexOf('function practiceDurationIsValid('),extensionEnd=appSource.indexOf('function practiceResolutionSignature(',extensionStart);
 assert.ok(availabilityStart>=0&&availabilityEnd>availabilityStart&&extensionStart>=0&&extensionEnd>extensionStart,'production duration and extension helpers must be present');
