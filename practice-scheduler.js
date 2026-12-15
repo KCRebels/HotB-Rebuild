@@ -8,10 +8,9 @@
  const extensionDetails=value=>{
   const duration=Number(value);
   if(!Number.isInteger(duration)||duration<60||duration>180)return null;
-  const blockMinutes=[12,13,14,15].find(minutes=>duration%minutes===0)??duration/Math.floor(duration/BLOCK_MINUTES);
-  const blockCount=duration/blockMinutes,extendedDuration=duration+blockMinutes;
-  const validGrid=Number.isInteger(blockCount)&&blockCount>=4&&blockCount<=MAX_BLOCK_COUNT&&blockMinutes>=12&&blockMinutes<=15;
-  return {baseDuration:duration,baseBlockCount:validGrid?blockCount:Math.floor(duration/BLOCK_MINUTES),blockMinutes,extendedDuration,extendedBlockCount:(validGrid?blockCount:Math.floor(duration/BLOCK_MINUTES))+1,canExtend:validGrid&&blockCount<MAX_BLOCK_COUNT&&Number.isInteger(extendedDuration)&&extendedDuration<=180};
+  const blockCount=Math.floor(duration/BLOCK_MINUTES),blockMinutes=duration/blockCount,extendedDuration=duration+blockMinutes;
+  if(blockCount<4||blockCount>MAX_BLOCK_COUNT||blockMinutes<12||blockMinutes>15)return null;
+  return {baseDuration:duration,baseBlockCount:blockCount,blockMinutes,extendedDuration,extendedBlockCount:blockCount+1,canExtend:blockCount<MAX_BLOCK_COUNT&&Number.isInteger(extendedDuration)&&extendedDuration<=180};
  };
  const fixedActivities=['Stretch','Tee Work'];
  const pad=value=>String(value).padStart(2,'0');
