@@ -25,12 +25,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          grep -q "2026.10.08.550" pwa-update.js
-          grep -q "2026.10.08.550" service-worker.js
-          grep -q "launch','550" pwa-update.js
-          grep -q "launch=550" service-worker.js
-          grep -q "observation-publish-v2.js?v=20261008-550" pwa-update.js
-          grep -q "observation-publish-v2.css?v=20261008-550" pwa-update.js
+          grep -q "const BUILD_VERSION='2026.12.15.60-180-resolution'" pwa-update.js
+          grep -q "service-worker-v621.js" pwa-update.js
+          grep -q "hotb-app-2026.12.15.60-180-resolution" service-worker-v621.js
+          grep -q "observation-publish-v2.js" pwa-update.js
+          grep -q "observation-publish-v2.css" pwa-update.js
       - name: Verify all Observation entry points use the shared modal
         shell: bash
         run: |

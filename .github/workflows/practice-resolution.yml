@@ -1,9 +1,10 @@
 name: Practice Resolution Verification
 on:
   push:
-    branches: [main]
+    branches: [main, lickel-practice-rules-overhaul]
     paths:
       - 'app.js'
+      - 'app-coach-rebels-portals-v10.js'
       - 'app-navtest-live-v20.js'
       - 'styles.css'
       - 'team-jenkins-practice-only.test.js'
@@ -11,6 +12,7 @@ on:
       - 'practice-resolution-runtime.test.js'
       - 'practice-scheduler.js'
       - 'practice-scheduler.test.js'
+      - 'docs/lickel-practice-resolution-rules.md'
       - 'practice-session.js'
       - 'index.html'
       - 'firestore.rules'
@@ -18,12 +20,18 @@ on:
       - 'player-recruiting-profile.html'
       - 'scouting-report.test.js'
       - 'service-worker.js'
+      - 'service-worker-v621.js'
       - 'pwa-update.js'
       - 'pwa-update.test.js'
       - 'manifest.webmanifest'
       - 'hotb-fresh.html'
       - '.github/workflows/practice-resolution.yml'
+      - '.github/workflows/observation-publish-548.yml'
+      - '.github/workflows/practice-regional-regression.yml'
   workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -35,10 +43,12 @@ jobs:
       - name: Check production JavaScript syntax
         run: |
           node --check app.js
+          node --check app-coach-rebels-portals-v10.js
           node --check app-navtest-live-v20.js
           node --check practice-scheduler.js
           node --check practice-session.js
           node --check service-worker.js
+          node --check service-worker-v621.js
           node --check pwa-update.js
           node --check recruiting-workflow.js
       - name: Run scouting report regression
@@ -55,12 +65,17 @@ jobs:
         run: node pwa-update.test.js
       - name: Verify deployed bundle markers
         run: |
-          test "$(grep -o "app-navtest-live-v20.js?v=20260927-opponentpitcher5" index.html | wc -l)" -eq 1
-          grep -q "styles.css?v=20260926-navicons21" index.html
-          test "$(grep -o "practice-scheduler.js?v=20260922-resolution503" index.html | wc -l)" -eq 1
-          grep -q "pwa-update-test-disabled.js?v=20260926-jenkinsrank3" index.html
-          grep -q '"start_url": "./?source=pwa&launch=300"' manifest.webmanifest
-          grep -q "manifest.webmanifest?v=20260925-hotbicon2" index.html
-          grep -q "HotB Build 317" index.html
+          grep -q "practice-scheduler.js?v=20261215-equalblocks2" index.html
+          grep -q "app-coach-rebels-portals-v10.js?v=20261215-lickel-multipitcher1" index.html
+          grep -q "const BUILD_VERSION = '2026.12.15.565';" service-worker.js
+          grep -q "pwa-update.js?v=20261215-60-180-resolution" index.html
+          grep -q "service-worker-v621.js" pwa-update.js
+          grep -q "hotb-app-2026.12.15.60-180-resolution" service-worker-v621.js
+          grep -q "manifest.webmanifest?v=20260930-pwa531" index.html
+          grep -q '"start_url": "./?source=pwa&launch=530"' manifest.webmanifest
+          grep -q 'id="hotbBuildMarker"' index.html
           ! grep -q "Drill recommendations will appear here" app-navtest-live-v20.js
           ! grep -q "Finalizing Resolution" app.js
+          ! grep -q "Finalizing Resolution" app-coach-rebels-portals-v10.js
+          ! grep -q "availableCatchers.forEach(player=>candidateQueue.push({kind:'catcher'" app-coach-rebels-portals-v10.js
+          ! grep -q "Not Catching: '+player.name" app-coach-rebels-portals-v10.js

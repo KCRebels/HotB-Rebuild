@@ -1,6 +1,33 @@
 const assert=require('node:assert/strict');
 const scheduler=require('./practice-scheduler.js');
 const session=require('./practice-session.js');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const appSource=fs.readFileSync('./app.js','utf8');
+const parsePracticeClock=value=>{const match=String(value||'').match(/^(\d{2}):(\d{2})$/);return match?Number(match[1])*60+Number(match[2]):null};
+const endPracticeClock=(start,duration)=>{const base=parsePracticeClock(start);if(base===null)return'';const total=(base+Number(duration))%1440;return String(Math.floor(total/60)).padStart(2,'0')+':'+String(total%60).padStart(2,'0')};
+const appContext={window:{HotBPracticeScheduler:scheduler},practiceTimeMinutes:parsePracticeClock,practiceEndValue:endPracticeClock};
+const availabilityStart=appSource.indexOf('function practiceAvailability('),availabilityEnd=appSource.indexOf('function practicePlayerModel(',availabilityStart);
+const extensionStart=appSource.indexOf('function practiceDurationIsValid('),extensionEnd=appSource.indexOf('function practiceResolutionSignature(',extensionStart);
+assert.ok(availabilityStart>=0&&availabilityEnd>availabilityStart&&extensionStart>=0&&extensionEnd>extensionStart,'production duration and extension helpers must be present');
+vm.runInNewContext(appSource.slice(availabilityStart,availabilityEnd),appContext);
+vm.runInNewContext(appSource.slice(extensionStart,extensionEnd),appContext);
+for(const baseDuration of [65,70,120,156,168]){
+ const details=appContext.practiceResolutionExtensionDetails(baseDuration);
+ assert.equal(details.canExtend,true,baseDuration+' must expose its exact one-block extension');
+ const end=appContext.practiceEndValue('18:00',baseDuration),baseCount=details.baseBlockCount;
+ const source=[{name:'Full attendance',availableFromBlock:0,availableUntilBlock:baseCount,arrivalTime:'18:00',departureTime:end}];
+ const result=appContext.practiceResolutionExtendedPlayers(source,'18:00',baseDuration);
+ assert.equal(result.length,1,'extended roster must preserve attendance');
+ assert.equal(result[0].availableUntilBlock,details.extendedBlockCount,'the player must gain exactly one equal-duration block');
+ assert.equal(result[0].departureTime,appContext.practiceEndValue('18:00',details.extendedDuration),'the departure clock must move to the extended end');
+ const plan=scheduler.buildSchedule(roster(9,2,2).map(p=>({...p,availableUntilBlock:details.extendedBlockCount,departureTime:appContext.practiceEndValue('18:00',details.extendedDuration)})),'18:00',details.extendedDuration,{blockMinutes:details.blockMinutes});
+ assert.equal(plan.blockMinutes,details.blockMinutes,'the scheduler must preserve the base block length when adding a block');
+ assert.equal(plan.times.length,details.extendedBlockCount,'the extended plan must contain exactly one additional block');
+}
+assert.equal(appContext.practiceResolutionExtensionDetails(180).canExtend,false,'maximum duration must not extend');
+assert.equal(appContext.practiceResolutionExtensionDetails(61),null,'unsupported durations must not be offered for extension');
+
 
 function roster(count=13,pitchers=2,catchers=2){
  return Array.from({length:count},(_,index)=>({
@@ -661,8 +688,8 @@ console.log('Resolution 487 infeasible-candidate short-circuit regression passed
  assert.ok(branch.includes('window.HotBPracticeScheduler.buildSchedule(candidate,startTime,item.duration'),'each alternative must rebuild from explicit candidate players');
  assert.ok(branch.includes('window.HotBPracticeScheduler.validate(plan)'),'each alternative must pass the complete scheduler validator');
  assert.ok(branch.includes("'Hitting Only: '+player.name"),'pitcher Hitting Only must be tested as a coaching option');
- assert.ok(branch.includes("'Not Catching: '+player.name"),'catcher opt-out must be tested as a coaching option');
- assert.ok(branch.includes("label:'Block 11'"),'emergency Block 11 must be tested as a coaching option');
+ assert.ok(!branch.includes("'Not Catching: '+player.name"),'Lickel rules do not authorize catcher opt-out resolutions');
+ assert.ok(branch.includes("label:extraBlockLabel"),'the selected duration’s next block must be tested as a coaching option');
  assert.ok(branch.includes('candidateNotices'),'verified option notices must be sealed with the decision');
  assert.ok(branch.includes('const finalizeCandidates=()=>'),'verified candidates must be finalized only after cooperative verification');
 }
@@ -945,8 +972,10 @@ console.log('Resolution 548 restart canonicalization regression passed.');
  assert.match(branch,/authorizedResolutionExpectedState\(null,null,true,snapshot\)/,'Block 11 must use sealed expected-state authorization');
  assert.match(branch,/authorizedResolutionExpectedState\('pitcher',picked,true,snapshot\)/,'Hitting Only + Block 11 must use sealed expected-state authorization');
  assert.match(branch,/authorizedResolutionExpectedState\('catcher',picked,true,snapshot\)/,'Not Catching + Block 11 must use sealed expected-state authorization');
+ assert.match(branch,/authorizedResolutionExpectedState\('pitchers',picked\[0\],false,snapshot\)/,'multiple pitchers must use sealed expected-state authorization');
+ assert.match(branch,/authorizedResolutionExpectedState\('pitchers',picked\[0\],true,snapshot\)/,'multiple pitchers + Block 11 must use sealed expected-state authorization');
  const applies=branch.match(/runVerifiedResolutionApply\(/g)||[];
- assert.equal(applies.length,5,'all five verified choice families must share the direct Apply transaction');
+ assert.equal(applies.length,7,'all seven verified choice families must share the direct Apply transaction');
 }
 console.log('Resolution 549 all-choice Apply wiring regression passed.');
 
@@ -995,16 +1024,19 @@ console.log('Resolution 549 restart-recovery parity regression passed.');
    Combined duplicates that already work at 120 minutes must stay hidden. */
 {
  const source=require('node:fs').readFileSync('./app.js','utf8');
- const queueStart=source.indexOf('const candidateQueue=[];');
+ const queueStart=source.indexOf('const candidateQueue=');
  const queueEnd=source.indexOf('const verified={',queueStart);
  const queue=source.slice(queueStart,queueEnd);
- assert.match(queue,/kind:'extension',name:null,duration:132/,'Block 11 candidate must remain explicitly supported');
- assert.match(queue,/kind:'pitcher',name:player\.name,duration:132/,'combined Hitting Only + Block 11 must remain supported');
- assert.match(queue,/kind:'catcher',name:player\.name,duration:132/,'combined Not Catching + Block 11 must remain supported');
+ assert.match(queue,/minimumGroupSize=\{\[baseDuration\]:Infinity/,'the selected base and extended durations must track minimum pitcher groups independently');
+ assert.match(queue,/size<=Math\.min\(5,availablePitchers\.length\)/,'group enumeration must stay within the authorized five-pitcher limit');
+ assert.match(source,/item\.kind==='pitcherGroup'&&item\.names\.length>minimumGroupSize\[item\.duration\]/,'larger groups must be skipped after a smaller verified group succeeds');
+ assert.match(queue,/kind:'extension',name:null,duration:extendedDuration/,'the extra-block candidate must use the selected duration’s extension');
+ assert.match(queue,/kind:'pitcher',name:player\.name,duration:extendedDuration/,'combined Hitting Only + extra block must remain supported');
+ assert.doesNotMatch(queue,/kind:'catcher',name:player\.name/,'unauthorized catcher opt-out candidates must not be generated');
  const verifyStart=source.indexOf('const verifyCandidate=item=>',queueEnd);
  const verifyEnd=source.indexOf('const finalizeCandidates=',verifyStart);
  const verify=source.slice(verifyStart,verifyEnd);
- assert.match(verify,/item\.duration===132\?practiceResolutionExtendedPlayers/,'132-minute choices must use production extension semantics');
+ assert.match(verify,/item\.duration===extendedDuration\?practiceResolutionExtendedPlayers/,'extended choices must use production extension semantics');
  assert.match(verify,/if\(!plan\|\|plan\.feasibilityErrors\?\.length\)return null/,'candidate with scheduler feasibility errors must never be displayed');
  assert.match(verify,/HotBPracticeScheduler\.validate\(plan\)/,'candidate must pass the full validator before display');
  assert.match(verify,/if\(!Array\.isArray\(audit\)\|\|audit\.length\)return null/,'validator failure must suppress the candidate');
@@ -1012,7 +1044,7 @@ console.log('Resolution 549 restart-recovery parity regression passed.');
  const finalEnd=source.indexOf('const sealAudit=',finalStart);
  const final=source.slice(finalStart,finalEnd);
  assert.match(final,/combinedPitchers=verified\.combinedPitchers\.filter\(name=>!verified\.pitchers\.includes\(name\)\)/,'combined pitcher duplicate must be hidden when 120-minute role change already works');
- assert.match(final,/combinedCatchers=verified\.combinedCatchers\.filter\(name=>!verified\.catchers\.includes\(name\)\)/,'combined catcher duplicate must be hidden when 120-minute role change already works');
+ assert.doesNotMatch(final,/combinedCatchers=verified\.combinedCatchers\.filter/,'catcher opt-out resolutions are not an approved Lickel choice');
 }
 console.log('Resolution 553 Block 11 fail-closed presentation regression passed.');
 

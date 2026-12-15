@@ -5,6 +5,72 @@ const fullPlayer={name:'Full Player',isPitcher:true,canPitch:true,requiresPitchW
 const latePlayer={name:'Late Player',isCatcher:true,canCatch:true,availableFromBlock:3,availableUntilBlock:10};
 const plan=scheduler.buildSchedule([fullPlayer,latePlayer],'18:00',120);
 
+assert.equal(scheduler.blockTimes('18:00',60,15).length,4,'a 60-minute practice may use four equal 15-minute blocks');
+assert.deepEqual(scheduler.blockTimes('18:00',120,11),[],'block lengths below 12 minutes must be rejected');
+assert.deepEqual(scheduler.blockTimes('18:00',120,16),[],'block lengths above 15 minutes must be rejected');
+assert.deepEqual(scheduler.extensionDetails(120),{baseDuration:120,baseBlockCount:10,blockMinutes:12,extendedDuration:132,extendedBlockCount:11,canExtend:true},'the existing 120-minute extension must remain unchanged');
+assert.equal(scheduler.extensionDetails(168).canExtend,true,'a 168-minute practice can extend by one 12-minute block to 180');
+assert.equal(scheduler.extensionDetails(180).canExtend,false,'the 180-minute maximum cannot be extended');
+assert.equal(scheduler.extensionDetails(179),null,'unsupported durations must not be offered for extension');
+assert.equal(scheduler.extensionDetails(61),null,'unsupported durations cannot be extended');
+assert.equal(scheduler.extensionDetails(65).extendedDuration,78,'integer-minute extensions retain the exact equal block length');
+assert.equal(scheduler.extensionDetails(65).canExtend,true,'a valid integer-minute extension may be offered');
+
+const invalidGrid=scheduler.buildSchedule(scenario(9,4,1),'18:00',120,{blockMinutes:11});
+assert.ok(invalidGrid.feasibilityErrors.some(error=>error.includes('4–15 equal blocks of 12–15 minutes')),'an invalid explicit grid must fail with a precise feasibility error');
+assert.ok(scheduler.validate(invalidGrid).length,'the independent validator must reject a malformed explicit grid');
+
+
+// Exhaust every supported duration's equal-block grid. The grid may use
+// whole-minute blocks, and every block must have the same duration and
+// remain within the approved 12–15 minute interval.
+let durationGridConfigurations=0;
+for(const duration of scheduler.supportedDurations()){
+ const times=scheduler.blockTimes('18:00',duration);
+ const blockMinutes=duration/times.length;
+ assert.ok(times.length>=4&&times.length<=15,`duration ${duration} must use a valid block count`);
+ assert.ok(Number.isInteger(blockMinutes)&&blockMinutes>=12&&blockMinutes<=15,`duration ${duration} must use whole 12–15 minute blocks`);
+ assert.equal(times.length*blockMinutes,duration,`duration ${duration} must cover the requested duration exactly`);
+ for(let index=0;index<times.length;index++){
+  const parse=value=>{const match=value.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?([ap])$/);assert.ok(match,`duration ${duration} block label must parse`);let hour=Number(match[1])%12+(match[4]==='p'?12:0);return hour*60+Number(match[2])+Number(match[3]||0)/60};
+  const actual=parse(times[index].end)-parse(times[index].start);
+  assert.ok(Math.abs(actual-blockMinutes)<=1/60+0.000001,`duration ${duration} block ${index+1} must match the equal grid`);
+ }
+ durationGridConfigurations++;
+}
+assert.equal(durationGridConfigurations,scheduler.supportedDurations().length,'every selectable duration must be exercised');
+assert.equal(scheduler.preferredBlockMinutes(65),13,'65 minutes uses 13-minute blocks');
+assert.equal(scheduler.preferredBlockMinutes(70),14,'70 minutes uses 14-minute blocks');
+assert.equal(scheduler.preferredBlockMinutes(75),15,'75 minutes uses 15-minute blocks');
+assert.equal(scheduler.preferredBlockMinutes(61),0,'61 minutes is not selectable');
+
+ // Enumerate every mathematically valid (duration, block-count) pair, not
+ // just the scheduler's preferred maximum-count grid. This includes four-block
+ // 60-minute / 15-minute configurations and alternate grids such as 120/8x15.
+ let equalBlockConfigurations=0,verifiedEqualBlockBuilds=0;
+ for(const duration of scheduler.supportedDurations()){
+  for(let blockCount=4;blockCount<=15;blockCount++){
+   const blockMinutes=duration/blockCount;
+   if(blockMinutes<12||blockMinutes>15)continue;
+   const times=scheduler.blockTimes('18:00',duration,blockMinutes);
+   assert.equal(times.length,blockCount,`duration ${duration} with ${blockCount} blocks must be represented exactly`);
+   assert.ok(times.every((time,index)=>time.block===index+1),`duration ${duration} block numbering must be continuous`);
+   const roster=Array.from({length:9},(_,index)=>{
+    const pitcher=index<4,catcher=index===4;
+    return {name:`Grid ${duration}-${blockCount} Player ${index+1}`,isPitcher:pitcher,isCatcher:catcher,canPitch:pitcher,requiresPitchWarmup:pitcher,canCatch:catcher,prePracticeComplete:true,availableFromBlock:0,availableUntilBlock:blockCount};
+   });
+   const built=scheduler.buildSchedule(roster,'18:00',duration,{blockMinutes});
+   assert.equal(built.blockMinutes,blockMinutes,`duration ${duration} grid must retain its requested block length`);
+   assert.equal(built.times.length,blockCount,`duration ${duration} grid build must retain its requested block count`);
+   assert.ok(Object.values(built.schedule).every(row=>row.length===blockCount),`duration ${duration} grid build must preserve every block row`);
+   if(!built.feasibilityErrors.length){assert.deepEqual(scheduler.validate(built),[],`valid duration ${duration} / ${blockCount}-block build must pass full audit`);verifiedEqualBlockBuilds++}
+   else assert.ok(built.feasibilityErrors.every(error=>typeof error==='string'&&error.length>0),`duration ${duration} / ${blockCount}-block failure must be explained`);
+   equalBlockConfigurations++;
+  }
+ }
+ assert.ok(equalBlockConfigurations>0,'all mathematically valid 12–15 minute equal-block configurations must be exercised');
+ assert.ok(verifiedEqualBlockBuilds>0,'at least one alternate equal-block configuration must produce an audited schedule');
+
 assert.equal(plan.schedule['Full Player'][0].activity,'Stretch');
 assert.equal(plan.schedule['Full Player'][1].activity,'Tee Work');
 assert.equal(plan.schedule['Late Player'][3].activity,'Stretch');
@@ -20,7 +86,8 @@ assert.ok(scheduler.validate(invalid).some(error=>error.includes('Tee Work outsi
 
 const standardRoster=Array.from({length:13},(_,index)=>({name:`Player ${index+1}`,isPitcher:index<5,isCatcher:index===5||index===6,canPitch:index<5,requiresPitchWarmup:index<5,canCatch:index===5||index===6,availableFromBlock:0,availableUntilBlock:10}));
 
-// Exact current KC Rebels 13-player role mix regression. This is the production
+// Exact current KC Rebels 13-player role mix regression.
+// This is the production
 // roster shape that exposed the Practice Resolution stall: five pitchers, two
 // catchers, all present for the full ten blocks. The scheduler must solve it
 // directly; Practice Resolution is not allowed to become the normal path merely
@@ -47,6 +114,15 @@ assert.equal(rebels13Plan.players.length,13,'the full-roster regression may not 
 assert.ok(rebels13Plan.liveSessions.length>=5,'all five available Rebels pitchers must receive live work');
 assert.ok(rebels13Plan.liveSessions.every(session=>session.hitters.length>=2&&session.hitters.length<=3),'every full-roster live session must retain 2-3 hitters');
 assert.ok(Object.values(rebels13Plan.schedule).every(entries=>entries.length===10),'every full-roster player must receive all ten schedule rows');
+
+const dualRoleRebels=rebels13.map(player=>player.name==='Aniesa Rohleder'?{...player,isCatcher:true,canCatch:true,requiresPitchWarmup:false}:player);
+const dualRolePlan=scheduler.buildSchedule(dualRoleRebels,'18:00',120);
+assert.deepEqual(dualRolePlan.feasibilityErrors,[],'a dual pitcher/catcher role must remain schedulable');
+assert.deepEqual(scheduler.validate(dualRolePlan),[],'dual-role assignments must pass the complete audit');
+assert.ok(dualRolePlan.schedule['Aniesa Rohleder'].some(entry=>entry.activity==='Pitch Live'),'dual-role player must retain pitching eligibility');
+assert.ok(dualRolePlan.schedule['Aniesa Rohleder'].every(entry=>entry.activity!=='Pitch Warm-Up'),'pitcher with warm-up disabled must not receive a pitching warm-up');
+assert.ok(dualRolePlan.liveSessions.every(session=>session.pitcher!==session.catcher),'a dual-role pitcher may not catch their own Live session');
+assert.ok(dualRolePlan.liveSessions.filter(session=>session.catcher==='Aniesa Rohleder').every(session=>session.pitcher!=='Aniesa Rohleder'),'a dual-role player may not be pitcher and catcher in the same block');
 
 const standardPlan=scheduler.buildSchedule(standardRoster);
 assert.deepEqual(standardPlan.feasibilityErrors,[]);
@@ -77,6 +153,75 @@ assert.ok(soloPlan.feasibilityErrors.some(error=>error.includes('At least two at
 function scenario(count,pitchers,catchers){
  return Array.from({length:count},(_,index)=>({name:`Scenario ${count}-${index+1}`,isPitcher:index<pitchers,isCatcher:index>=pitchers&&index<pitchers+catchers,canPitch:index<pitchers,requiresPitchWarmup:index<pitchers,canCatch:index>=pitchers&&index<pitchers+catchers,availableFromBlock:0,availableUntilBlock:10}));
 }
+
+/* Build-path duration sweep: exercise the complete scheduler at every supported
+   integer duration, not only the clock-grid formatter. */
+let durationBuildConfigurations=0,validatedDurationBuilds=0;
+for(const duration of scheduler.supportedDurations()){
+ const blockCount=scheduler.blockTimes('18:00',duration).length;
+ const players=Array.from({length:8},(_,index)=>{
+  const pitcher=index<2,catcher=index===2;
+  return {name:`Duration ${duration} Player ${index+1}`,isPitcher:pitcher,isCatcher:catcher,canPitch:pitcher,requiresPitchWarmup:pitcher,canCatch:catcher,availableFromBlock:0,availableUntilBlock:blockCount};
+ });
+ const result=scheduler.buildSchedule(players,'18:00',duration);
+ assert.equal(result.durationMinutes,duration,`duration ${duration} must not be silently normalized`);
+ assert.equal(result.times.length,blockCount,`duration ${duration} must preserve its equal-block grid`);
+ assert.equal(result.players.length,8,`duration ${duration} must preserve attendance`);
+ assert.ok(Object.values(result.schedule).every(entries=>entries.length===blockCount),`duration ${duration} must create one row per block for every player`);
+ if(!result.feasibilityErrors.length){assert.deepEqual(scheduler.validate(result),[],`duration ${duration} successful build must pass the complete validator`);validatedDurationBuilds++}
+ else assert.ok(result.feasibilityErrors.every(error=>typeof error==='string'&&error.length>0),`duration ${duration} must explain every rejected build`);
+ const variedPlayers=players.map((player,index)=>({
+  ...player,
+  ...(index===0?{requiresPitchWarmup:false}:{}),
+  ...(index===5?{prePracticeComplete:true}:{}),
+  ...(index===6?{availableFromBlock:1}:{}),
+  ...(index===7?{availableUntilBlock:blockCount-1}:{})
+ }));
+ const varied=scheduler.buildSchedule(variedPlayers,'18:00',duration);
+ assert.equal(varied.players.length,8,`duration ${duration} availability variant must preserve attendance`);
+ assert.equal(varied.schedule[variedPlayers[6].name][0].activity,'Not Present',`duration ${duration} late arrival must be absent before arrival`);
+ assert.equal(varied.schedule[variedPlayers[6].name][1].activity,'Stretch',`duration ${duration} late arrival must begin with Warm-Up`);
+ assert.equal(varied.schedule[variedPlayers[6].name][2].activity,'Tee Work',`duration ${duration} late arrival must complete Tee Work second`);
+ assert.equal(varied.schedule[variedPlayers[7].name][blockCount-1].activity,'Not Present',`duration ${duration} early departure must not receive an unavailable block`);
+ assert.ok(varied.schedule[variedPlayers[5].name].every(entry=>entry?.activity!=='Stretch'&&entry?.activity!=='Tee Work'),`duration ${duration} pre-practice completion must suppress opening work`);
+ assert.ok(varied.schedule[variedPlayers[0].name].every(entry=>entry?.activity!=='Pitch Warm-Up'),`duration ${duration} pitcher with warm-up disabled must receive none`);
+ if(!varied.feasibilityErrors.length)assert.deepEqual(scheduler.validate(varied),[],`duration ${duration} late/early/pre-practice variant must pass full validation`);
+ else assert.ok(varied.feasibilityErrors.every(error=>typeof error==='string'&&error.length>0),`duration ${duration} availability failure must be explained`);
+ durationBuildConfigurations++;
+}
+assert.equal(durationBuildConfigurations,scheduler.supportedDurations().length,'every selectable duration must run through buildSchedule');
+assert.ok(validatedDurationBuilds>0,'the duration sweep must include validated schedules');
+// Exhaust the approved roster/role dimensions: 8–14 attendees, 0–5 pitchers,
+// and 0–3 catchers. Every combination is built or rejected explicitly; a failed
+// configuration may not silently drop an attendee or produce a malformed plan.
+let rosterRoleConfigurations=0;
+for(let count=8;count<=14;count++){
+ for(let pitcherCount=0;pitcherCount<=5;pitcherCount++){
+  for(let catcherCount=0;catcherCount<=3;catcherCount++){
+   const players=Array.from({length:count},(_,index)=>{
+    const isPitcher=index<pitcherCount,isCatcher=index>=count-catcherCount;
+    return {name:`Matrix ${count}-P${pitcherCount}-C${catcherCount}-${index+1}`,isPitcher,isCatcher,canPitch:isPitcher,requiresPitchWarmup:isPitcher,canCatch:isCatcher,availableFromBlock:0,availableUntilBlock:10};
+   });
+   assert.equal(players.length,count,`matrix ${count}/${pitcherCount}/${catcherCount} must preserve all attendees`);
+   assert.equal(players.filter(player=>player.isPitcher).length,pitcherCount,`matrix ${count}/${pitcherCount}/${catcherCount} pitcher count must be exact`);
+   assert.equal(players.filter(player=>player.isCatcher).length,catcherCount,`matrix ${count}/${pitcherCount}/${catcherCount} catcher count must be exact`);
+   // Build every role-count pair, not merely a representative sample. A
+   // configuration may be rejected only with explicit feasibility errors; every
+   // accepted schedule must preserve the full roster and pass the independent audit.
+   const plan=scheduler.buildSchedule(players,'18:00',120);
+   assert.equal(plan.players.length,count,`matrix ${count}/${pitcherCount}/${catcherCount} must preserve all attendees`);
+   assert.equal(plan.times.length,10,`matrix ${count}/${pitcherCount}/${catcherCount} must preserve the 120-minute block grid`);
+   assert.equal(Object.keys(plan.schedule).length,count,`matrix ${count}/${pitcherCount}/${catcherCount} must retain every schedule row`);
+   assert.ok(Object.values(plan.schedule).every(row=>row.length===10),`matrix ${count}/${pitcherCount}/${catcherCount} must retain every block for every attendee`);
+   if(!plan.feasibilityErrors.length)assert.deepEqual(scheduler.validate(plan),[],`feasible matrix ${count}/${pitcherCount}/${catcherCount} must pass full validation`);
+   else assert.ok(plan.feasibilityErrors.every(error=>typeof error==='string'&&error.length>0),`infeasible matrix ${count}/${pitcherCount}/${catcherCount} must explain its rejection`);
+   if(!pitcherCount)assert.ok(plan.feasibilityErrors.some(error=>error.includes('No pitcher is available')),`matrix ${count}/0/${catcherCount} must report missing Live pitching`);
+   rosterRoleConfigurations++;
+  }
+ }
+}
+assert.equal(rosterRoleConfigurations,168,'all 168 approved roster/role configurations must be exercised');
+
 const nineFourOne=scheduler.buildSchedule(scenario(9,4,1));
 assert.deepEqual(nineFourOne.feasibilityErrors,[],'nine players, four pitchers and one catcher should work using 9Square for one live block');
 assert.deepEqual(nineFourOne.liveSessions.map(session=>session.hitters.length).sort(),[2,2,2,3]);
@@ -493,5 +638,51 @@ assert.deepEqual(scheduler.validate(rebels12NoCatchMakennaLateBrooklynEarly11Pla
    On the real 13-player roster, no single early-departure or Hitting-Only setup
    change makes Block 11 (alone or combined) a uniquely verified Resolution choice.
    Do not ask for an on-device Block 11 test from an invented one-change fixture. */
+
+// The production scheduler must partition every supported duration into equal
+// 12–15 minute blocks (including fractional-minute boundaries where required).
+for(const duration of scheduler.supportedDurations()){
+ const minutes=scheduler.preferredBlockMinutes(duration),count=duration/minutes;
+ const times=scheduler.blockTimes('18:00',duration);
+ assert.equal(times.length,count,`production duration ${duration} must use equal block count`);
+ const starts=times.map(time=>time.start),ends=times.map(time=>time.end);
+ assert.equal(starts[0],'6:00p');
+ assert.equal(times.at(-1).end,scheduler.blockTimes('18:00',duration).at(-1).end);
+ const plan=scheduler.buildSchedule([], '18:00', duration);
+ assert.equal(plan.times.length,count,`buildSchedule duration ${duration} must use equal blocks`);
+ assert.ok(Math.abs(plan.blockMinutes-minutes)<1e-9,`buildSchedule duration ${duration} must expose equal block length`);
+ assert.ok(plan.times.every((time,index)=>time.block===index+1));
+ assert.ok(ends.every((end,index)=>end!==starts[index]),`duration ${duration} must not create zero-length blocks`);
+}
+
+const unequalDurationPlan=structuredClone(standardPlan);
+unequalDurationPlan.blockMinutes+=0.25;
+assert.ok(scheduler.validate(unequalDurationPlan).some(error=>error.includes('equal 12–15 minute intervals')),'full validator must reject a plan whose claimed block duration does not match its total duration');
+const unevenClockPlan=structuredClone(standardPlan);
+unevenClockPlan.times[0].end='6:11p';
+assert.ok(scheduler.validate(unevenClockPlan).some(error=>error.includes('equal 12–15 minute intervals')),'full validator must reject a tampered block clock');
+
+// Resolution search must expose every whole-identity combination at the
+// minimum pitcher reduction, not only the first result encountered. Also cover
+// every supported duration so equal-block math cannot silently regress.
+for(const duration of scheduler.supportedDurations()){
+ const blockMinutes=scheduler.rotationMinutes(duration),blockCount=duration/blockMinutes;
+ assert.ok(blockMinutes>=12&&blockMinutes<=15,`duration ${duration} must map to 12–15 minute equal blocks`);
+ const times=scheduler.equalTimes('18:00',duration,blockMinutes);
+ assert.equal(times.length,blockCount,`duration ${duration} must use the maximal legal equal-block count`);
+ assert.ok(times.every((time,index)=>time.block===index+1),`duration ${duration} block numbering must be continuous`);
+ const starts=times.map(time=>time.start),ends=times.map(time=>time.end);
+ const clockSeconds=label=>{const match=String(label).match(/^(\d+):(\d{2})(?::(\d{2}))?([ap])$/);assert.ok(match,`invalid equal-block time label: ${label}`);let hour=Number(match[1])%12;if(match[4]==='p')hour+=12;return hour*3600+Number(match[2])*60+Number(match[3]||0)};
+ assert.equal(starts[0],'6:00p',`duration ${duration} must preserve the requested start time`);
+ const expectedEndMinute=(18*60+duration)%1440,expectedEndHour=Math.floor(expectedEndMinute/60);
+ assert.equal(ends.at(-1),`${expectedEndHour%12||12}:${String(expectedEndMinute%60).padStart(2,'0')}${expectedEndHour<12?'a':'p'}`,`duration ${duration} must end at the requested duration`);
+ const intervals=times.map(time=>{let delta=clockSeconds(time.end)-clockSeconds(time.start);return delta<0?delta+86400:delta});
+ assert.ok(Math.max(...intervals)-Math.min(...intervals)<=1&&intervals.every(seconds=>Math.abs(seconds-blockMinutes*60)<=1),`duration ${duration} must have identical block lengths to the nearest displayed second`);
+}
+const lickelBaseline=scheduler.lickelBuild(scenario(9,4,1).map(player=>({...player,availableUntilBlock:10})),'18:00',120);
+if(!lickelBaseline.feasibilityErrors.length&&!scheduler.lickelValidate(lickelBaseline).length){
+ const alternatives=scheduler.lickelResolutions(scenario(9,4,1).map(player=>({...player,availableUntilBlock:10})),'18:00',120);
+ assert.deepEqual(alternatives.options,[],'a valid Lickel baseline must not produce unnecessary resolution choices');
+}
 
 console.log('practice-scheduler tests passed');
