@@ -5104,13 +5104,13 @@ function practiceResolutionSnapshotIsCurrentAndValid(r=practiceResolution){
  if(candidateNoticeEntries.some(([,values])=>!canonicalStringList(values)))return false;
  if(candidateNoticeEntries.some(([label],index)=>index>0&&candidateNoticeEntries[index-1][0].localeCompare(label)>0))return false;
  const choiceKeys=['pitchers','catchers','combinedPitchers','combinedCatchers'];
- if(!choiceKeys.every(key=>canonicalStringList(r[key])&&r[key].every(name=>verifiedNames.has(name))))return false;
+ if(!choiceKeys.every(key=>canonicalStringList(r[key])&&r[key].every(name=>verifiedNames.has(name)))||![...r.pitcherGroups,...r.combinedPitcherGroups].some(group=>group.some(name=>!verifiedNames.has(name))))return false;
  // Each named alternative must also have exactly one verified player and exactly
  // one live attendance record. This is intentionally repeated at snapshot load so
  // persisted/reloaded Resolution data cannot rely on a later Apply-time lookup.
  const liveRoster=practiceAttendanceRoster();
  const exactIdentity=name=>players.filter(player=>player.name===name).length===1&&liveRoster.filter(player=>player.name===name).length===1;
- if(!choiceKeys.every(key=>r[key].every(exactIdentity)))return false;
+ if(!choiceKeys.every(key=>r[key].every(exactIdentity))||![...r.pitcherGroups,...r.combinedPitcherGroups].every(group=>group.every(exactIdentity)))return false;
  // Resolution 483: named choices must remain role-correct at snapshot validation,
  // not only later when Apply is clicked. A catcher/pitcher role edit after the
  // failed build invalidates the decision immediately and prevents stale controls
@@ -5144,7 +5144,7 @@ function practiceResolutionSnapshotIsCurrentAndValid(r=practiceResolution){
  // no-choice Resolution must provide guidance back to setup instead of a dead end.
  if(hasVerifiedChoice&&!r.errors.length)return false;
  if(!hasVerifiedChoice&&!r.rosterGuidance)return false;
- if((r.combinedPitchers||[]).some(name=>(r.pitchers||[]).includes(name))||(r.combinedCatchers||[]).some(name=>(r.catchers||[]).includes(name)))return false;
+ if((r.combinedPitchers||[]).some(name=>(r.pitchers||[]).includes(name))||(r.combinedCatchers||[]).some(name=>(r.catchers||[]).includes(name))||[...r.pitcherGroups,...r.combinedPitcherGroups].some(group=>group.some(name=>r.pitchers.includes(name))))return false;
  if(r.canExtend===true&&duration!==120)return false;
  if(duration!==120&&((r.combinedPitchers||[]).length||(r.combinedCatchers||[]).length))return false;
  // The source snapshot must show the capability as available before the coach
