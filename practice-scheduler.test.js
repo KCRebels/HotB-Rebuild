@@ -9,6 +9,8 @@ assert.equal(scheduler.blockTimes('18:00',60,15).length,4,'a 60-minute practice 
 assert.deepEqual(scheduler.blockTimes('18:00',120,11),[],'block lengths below 12 minutes must be rejected');
 assert.deepEqual(scheduler.blockTimes('18:00',120,16),[],'block lengths above 15 minutes must be rejected');
 assert.deepEqual(scheduler.extensionDetails(120),{baseDuration:120,baseBlockCount:10,blockMinutes:12,extendedDuration:132,extendedBlockCount:11,canExtend:true},'the existing 120-minute extension must remain unchanged');
+assert.deepEqual(scheduler.extensionDetails(60,9),{baseDuration:60,baseBlockCount:5,blockMinutes:12,extendedDuration:108,extendedBlockCount:9,canExtend:true},'a 60-minute practice needing four additional blocks must extend directly to the minimum nine-block plan');
+assert.equal(scheduler.extensionDetails(60,16).canExtend,false,'multi-block extension must never exceed the 15-block maximum');
 assert.equal(scheduler.extensionDetails(168).canExtend,true,'a 168-minute practice can extend by one 12-minute block to 180');
 assert.equal(scheduler.extensionDetails(180).canExtend,false,'the 180-minute maximum cannot be extended');
 assert.equal(scheduler.extensionDetails(179),null,'unsupported durations must not be offered for extension');
