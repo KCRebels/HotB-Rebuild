@@ -53,6 +53,9 @@ has("modal='practiceResolution'","failed scheduler result must open Practice Res
 assert.ok(!productionSource.includes("availableCatchers.forEach(player=>candidateQueue.push({kind:'catcher'"),'deployed coach bundle must not offer Not Catching resolutions');
 assert.ok(productionSource.includes("if(r.catchers.length||r.combinedCatchers.length)return false"),'deployed coach bundle must reject persisted catcher opt-outs');
 assert.ok(productionSource.includes("unauthorized-catcher-choice"),'deployed coach transaction seal must reject catcher changes');
+assert.ok(productionSource.includes("combinedPitcherGroups"),'deployed coach bundle must include multi-pitcher Block 11 choices');
+assert.ok(productionSource.includes("applyPracticePitcherGroupResolution"),'deployed coach bundle must apply verified pitcher groups');
+assert.ok(productionSource.includes("for(let mask=1;mask<(1<<availablePitchers.length);mask++)"),'deployed coach bundle must check every pitcher subset');
 assert.ok(productionSource.includes("Math.floor(duration/12)"),'deployed coach availability must use equal-duration blocks');
 
 // Execute the deployed availability calculator across every supported duration.
