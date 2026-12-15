@@ -33,6 +33,9 @@ has("practiceResolution=null;","successful commit must revoke stale Resolution")
 has("const candidateQueue=[]","genuine scheduler failure must build a bounded verified choice queue");
 has("const finalizeCandidates=()=>","genuine scheduler failure must finalize verified coaching options");
 has("const verifyCandidate=item=>","Practice Resolution choices must be rebuilt before display");
+has("availablePitchers.forEach(player=>candidateQueue.push({kind:'pitcher'","approved pitcher-only candidates must be generated");
+assert.ok(!source.includes("availableCatchers.forEach(player=>candidateQueue.push({kind:'catcher'"),'Not Catching must never be offered as a Lickel resolution');
+assert.ok(!source.includes("label:'Not Catching: '+player.name"),'unapproved Not Catching candidates must not enter verification');
 has("window.HotBPracticeScheduler.validate(plan)","Practice Resolution choices must pass the full validator");
 has("modal='practiceResolution'","failed scheduler result must open Practice Resolution");
 
