@@ -4952,7 +4952,17 @@ function practiceBuildNoticeModal(){
  return `<div class="modal-backdrop"><div class="modal practice-resolution-modal"><div class="modal-header"><div><div class="small info-kicker">PRACTICE BUILD NOTICE</div><h2>HotB built the practice</h2></div></div><p class="practice-resolution-intro">No coaching decision is required. HotB used the following allowed fallback${notices.length===1?'':'s'} to keep every hard practice rule intact.</p><section class="practice-resolution-notices"><ul>${notices.map(note=>`<li>${esc(note)}</li>`).join('')}</ul></section><button class="btn red block" id="acceptPracticeBuildNotice">Continue to Practice Plan</button></div></div>`;
 }
 function practiceDurationIsValid(value){return !!window.HotBPracticeScheduler?.preferredBlockMinutes?.(Number(value))}
-function practiceResolutionExtensionDetails(duration){return window.HotBPracticeScheduler?.extensionDetails?.(Number(duration))||null}
+function practiceResolutionExtensionDetails(duration){
+ const base=Number(duration),minutes=window.HotBPracticeScheduler?.preferredBlockMinutes?.(base)||0;
+ if(!minutes)return null;
+ const blockCount=base/minutes,roster=practiceAttendanceRoster(),selected=Array.isArray(practiceSetupState.selectedNames)?practiceSetupState.selectedNames:roster.map(player=>player.name);
+ const players=selected.map(name=>roster.find(player=>player.name===name)).filter(Boolean).map(player=>practicePlayerModel(player,practiceSetupState.accommodations?.[player.name]||practiceAccommodation(player),practiceSetupState.startTime,base));
+ const active=players.filter(player=>player.availableFromBlock<player.availableUntilBlock),ordinary=active.filter(player=>!player.prePracticeComplete).length,pitchers=active.filter(player=>player.canPitch).length;
+ const shortTunnel=base===72&&active.length===10;
+ const plannedSessions=pitchers?Math.max(shortTunnel?Math.min(pitchers,3):pitchers,Math.ceil(active.length/(shortTunnel?4:3))):0;
+ const requiredBlocks=Math.max(blockCount+1,Math.ceil(Math.max(0,ordinary-2)/6)+2+plannedSessions);
+ return window.HotBPracticeScheduler.extensionDetails(base,requiredBlocks)||null;
+}
 function practiceResolutionExtraBlockLabel(duration){const details=practiceResolutionExtensionDetails(duration);return `Block ${details?.extendedBlockCount??Math.floor(Number(duration)/12)+1}`}
 function practiceResolutionChoiceLabel(kind,names,duration,extended=false){const suffix=extended?` + ${practiceResolutionExtraBlockLabel(duration)}`:'',label=Array.isArray(names)?names.join(' + '):names;if(kind==='extension')return practiceResolutionExtraBlockLabel(duration);if(kind==='pitcherGroup')return `${names.length} pitchers Hitting Only${suffix}: ${label}`;return `Hitting Only${suffix}: ${label}`}
 function practiceResolutionExtendedPlayers(players,startTime,baseDuration){
