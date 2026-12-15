@@ -150,6 +150,23 @@ for(let duration=60;duration<=180;duration++){
  assert.ok(Object.values(result.schedule).every(entries=>entries.length===blockCount),`duration ${duration} must create one row per block for every player`);
  if(!result.feasibilityErrors.length){assert.deepEqual(scheduler.validate(result),[],`duration ${duration} successful build must pass the complete validator`);validatedDurationBuilds++}
  else assert.ok(result.feasibilityErrors.every(error=>typeof error==='string'&&error.length>0),`duration ${duration} must explain every rejected build`);
+ const variedPlayers=players.map((player,index)=>({
+  ...player,
+  ...(index===0?{requiresPitchWarmup:false}:{}),
+  ...(index===5?{prePracticeComplete:true}:{}),
+  ...(index===6?{availableFromBlock:1}:{}),
+  ...(index===7?{availableUntilBlock:blockCount-1}:{})
+ }));
+ const varied=scheduler.buildSchedule(variedPlayers,'18:00',duration);
+ assert.equal(varied.players.length,8,`duration ${duration} availability variant must preserve attendance`);
+ assert.equal(varied.schedule[variedPlayers[6].name][0].activity,'Not Present',`duration ${duration} late arrival must be absent before arrival`);
+ assert.equal(varied.schedule[variedPlayers[6].name][1].activity,'Stretch',`duration ${duration} late arrival must begin with Warm-Up`);
+ assert.equal(varied.schedule[variedPlayers[6].name][2].activity,'Tee Work',`duration ${duration} late arrival must complete Tee Work second`);
+ assert.equal(varied.schedule[variedPlayers[7].name][blockCount-1].activity,'Not Present',`duration ${duration} early departure must not receive an unavailable block`);
+ assert.ok(varied.schedule[variedPlayers[5].name].every(entry=>entry.activity!=='Stretch'&&entry.activity!=='Tee Work'),`duration ${duration} pre-practice completion must suppress opening work`);
+ assert.ok(varied.schedule[variedPlayers[0].name].every(entry=>entry.activity!=='Pitch Warm-Up'),`duration ${duration} pitcher with warm-up disabled must receive none`);
+ if(!varied.feasibilityErrors.length)assert.deepEqual(scheduler.validate(varied),[],`duration ${duration} late/early/pre-practice variant must pass full validation`);
+ else assert.ok(varied.feasibilityErrors.every(error=>typeof error==='string'&&error.length>0),`duration ${duration} availability failure must be explained`);
  durationBuildConfigurations++;
 }
 assert.equal(durationBuildConfigurations,121,'all 121 duration values must run through buildSchedule');
