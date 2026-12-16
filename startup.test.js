@@ -34,3 +34,16 @@ for(const retry of [false,true]){
  timers.get(12000)();
  assert.equal(app.innerHTML,'Ready');
 }
+
+// A recovered setup can contain explicit times equal to the previous defaults.
+const coach=fs.readFileSync('app-coach-rebels-portals-v10.js','utf8');
+const row=vm.runInNewContext(coach.slice(coach.indexOf('function practiceAttendanceRow('),coach.indexOf('function practiceSetup(){'))+';practiceAttendanceRow',{
+ practiceAccommodation:p=>p,practiceAccommodationSummary:()=>'',isPitcherProfile:()=>false,
+ positionTokens:()=>[],practiceRole:()=>'',esc:String,practiceTimeLabel:String
+});
+for(const [departure,custom] of [['19:00',false],['18:45',true]]){
+ const markup=row({name:'Test',arrival:'17:30',departure},0,new Set(),'17:30',90,'19:00');
+ assert.ok(markup.includes('data-accommodation-arrival="0" data-custom="false"'));
+ assert.ok(markup.includes('data-accommodation-departure="0" data-custom="'+custom+'"'));
+}
+assert.doesNotMatch(coach,/if\(practiceResolution\)modal='practiceResolution'/);

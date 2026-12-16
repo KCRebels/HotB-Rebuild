@@ -67,11 +67,11 @@ jobs:
       - name: Verify deployed bundle markers
         run: |
           grep -q "practice-scheduler.js?v=20261215-multiblock3" index.html
-          grep -q "app-coach-rebels-portals-v10.js?v=20261216-startup1" index.html
+          grep -q "app-coach-rebels-portals-v10.js?v=20261216-practice2" index.html
           grep -q "const BUILD_VERSION = '2026.12.15.566';" service-worker.js
-          grep -q "pwa-update.js?v=20261216-startup1" index.html
+          grep -q "pwa-update.js?v=20261216-practice2" index.html
           grep -q "service-worker-v622.js" pwa-update.js
-          grep -q "hotb-app-2026.12.16.startup1" service-worker-v622.js
+          grep -q "hotb-app-2026.12.16.practice2" service-worker-v622.js
           grep -q "manifest.webmanifest?v=20260930-pwa531" index.html
           grep -q '"start_url": "./?source=pwa&launch=530"' manifest.webmanifest
           grep -q 'id="hotbBuildMarker"' index.html

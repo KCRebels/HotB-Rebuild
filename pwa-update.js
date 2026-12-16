@@ -1,5 +1,5 @@
 (()=> {
- const BUILD_VERSION='2026.12.16.startup1';window.HOTB_BUILD_VERSION=BUILD_VERSION;const params=new URLSearchParams(location.search);
+ const BUILD_VERSION='2026.12.16.practice2';window.HOTB_BUILD_VERSION=BUILD_VERSION;const params=new URLSearchParams(location.search);
  const load=(tag,attrs)=>{const e=document.createElement(tag);Object.assign(e,attrs);document.head.appendChild(e)};
  if(params.has('portal')){load('script',{src:'player-focus-opened-portal-v1.js?v=20261010-600',async:false});load('script',{src:'portal-focus-delete-exact-v2.js?v=20261010-600',async:false});load('script',{src:'player-portal-trends-approved.js?v=20261017-allplayers1',async:false});return}
  // Load the coach bundle directly. The former activation wrapper generated
