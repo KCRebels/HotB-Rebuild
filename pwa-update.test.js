@@ -21,7 +21,7 @@ assert.match(worker,/self\.skipWaiting\(\)/,'new workers must activate without r
 assert.match(worker,/self\.clients\.claim\(\)/,'new workers must take control of open clients');
 assert.doesNotMatch(worker,/\blocalStorage\b|\bindexedDB\b|\bdeleteDatabase\b/,'service-worker executable source must not access or delete application data stores');
 assert.match(client,/service-worker-v622\.js/,'the installed app must register the new worker generation');
-assert.match(activeWorker,/hotb-app-2026\.12\.15\.multi-block-extension/,'the active worker cache must match the running app build');
+assert.match(activeWorker,/hotb-app-2026\.12\.16\.startup1/,'the active worker cache must match the running app build');
 assert.match(client,/updateViaCache:\s*'none'/,'the service-worker script must bypass the HTTP cache during update checks');
 assert.match(client,/await r\.update\(\)/,'the app must explicitly check for updates');
 assert.match(client,/visibilitychange/,'resumed Home Screen apps must check for updates');
@@ -31,7 +31,7 @@ assert.doesNotMatch(client,/version === BUILD_VERSION/,'waiting-worker notice mu
 assert.match(client,/if\(r\.waiting\)show\('waiting-worker'\)/,'a waiting worker must always surface the update notice');
 assert.match(client,/installed-worker/,'a newly installed worker behind a controlled page must surface the update notice');
 
-assert.ok(index.includes('pwa-update.js?v=20261215-multiblock4'),'canonical app entry point must load the active PWA updater');
+assert.ok(index.includes('pwa-update.js?v=20261216-startup1'),'canonical app entry point must load the active PWA updater');
 assert.match(index,/caches\.keys\(\)[\s\S]*key\.startsWith\('hotb-app-'\)/,'canonical coach shell must clear only obsolete HotB response caches');
 assert.doesNotMatch(index,/getRegistrations\(\)[\s\S]*unregister\(\)/,'canonical coach shell must preserve the active service worker');
 assert.match(fresh,/launch=231/,'legacy recovery shell must redirect directly to the current canonical launch');

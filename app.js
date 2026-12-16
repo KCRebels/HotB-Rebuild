@@ -835,11 +835,8 @@ const seed = {
  route:'home'
 };
 let db;
-try{db=load()}
-catch(error){
- console.error('HotB saved-data startup failed',error);
- try{const raw=localStorage.getItem(DBKEY);db=structuredClone(seed);if(raw)localStorage.setItem('hotbRebuildDbV1_recovery_'+Date.now(),raw)}catch(_){db=structuredClone(seed)}
-}
+try{
+ db=portalToken?structuredClone(seed):load();
 if(!portalToken){
 if(!Array.isArray(db.coaches))db.coaches=structuredClone(defaultCoaches);
 if(!Array.isArray(db.gameGroups))db.gameGroups=[];
@@ -951,6 +948,15 @@ if(db.route==='live'&&!db.currentGame){
  db.route='new';
  localStorage.setItem(DBKEY,JSON.stringify(db));
 }
+}
+}catch(error){
+ console.error('HotB saved-data startup failed',error);
+ const root=document.getElementById('app');
+ if(root){
+  delete root.dataset.hotbBooting;
+  root.textContent='HotB could not open saved data (H200-DATA). Keep this app installed. Do not clear storage or restore a backup. Close and reopen HotB.';
+ }
+ return;
 }
 if(portalToken){
  // Player portals do not need the coach device's local database migrations.
@@ -1760,20 +1766,22 @@ async function cloudPasswordAuth(createAccount=false){
 }
 
 function load(){
- try{
-  const d=JSON.parse(localStorage.getItem(DBKEY));
-  if(d){
-   const aliases={'Matti Hardy':'Mattingly Hardy'},savedRoster=Array.isArray(d.roster)?d.roster:[],keyFor=player=>player?.rosterKey||aliases[player?.name]||player?.name||'';
-   const savedByKey=new Map(savedRoster.map(player=>[keyFor(player),player]));
-   const removedNames=new Set(Array.isArray(d.removedRosterNames)?d.removedRosterNames.map(name=>aliases[name]||name):[]);
-   const roster=defaultRoster.filter(profile=>!removedNames.has(profile.name)).map(profile=>{const saved=savedByKey.get(profile.name)||{},eligibility=Object.prototype.hasOwnProperty.call(profile,'hittingPracticeAttendanceEligible')?{hittingPracticeAttendanceEligible:profile.hittingPracticeAttendanceEligible}:{};return {...profile,...saved,...eligibility,rosterKey:profile.name,name:saved.name||profile.name,side:saved.side||profile.side}});
-   const standardKeys=new Set(defaultRoster.map(r=>r.name));
-   const guests=savedRoster.filter(player=>!standardKeys.has(keyFor(player))).map(player=>({...player,isGuest:true}));
-   roster.push(...guests);
-   return {...seed,...d,roster,coaches:mergeCoachDirectories(d.coaches)};
-  }
- }catch(e){}
- return structuredClone(seed);
+ const raw=localStorage.getItem(DBKEY);
+ if(raw===null)return structuredClone(seed);
+ const d=JSON.parse(raw);
+ if(!Array.isArray(d?.roster)||d.roster.some(player=>!player||typeof player!=='object'||Array.isArray(player)))
+  throw new Error('Invalid saved roster');
+ for(const field of ['savedGames','practiceHistory','coachObservations','coaches','gameGroups']){
+  if(d[field]!=null&&!Array.isArray(d[field]))throw new Error('Invalid saved '+field);
+ }
+ const aliases={'Matti Hardy':'Mattingly Hardy'},savedRoster=Array.isArray(d.roster)?d.roster:[],keyFor=player=>player?.rosterKey||aliases[player?.name]||player?.name||'';
+ const savedByKey=new Map(savedRoster.map(player=>[keyFor(player),player]));
+ const removedNames=new Set(Array.isArray(d.removedRosterNames)?d.removedRosterNames.map(name=>aliases[name]||name):[]);
+ const roster=defaultRoster.filter(profile=>!removedNames.has(profile.name)).map(profile=>{const saved=savedByKey.get(profile.name)||{},eligibility=Object.prototype.hasOwnProperty.call(profile,'hittingPracticeAttendanceEligible')?{hittingPracticeAttendanceEligible:profile.hittingPracticeAttendanceEligible}:{};return {...profile,...saved,...eligibility,rosterKey:profile.name,name:saved.name||profile.name,side:saved.side||profile.side}});
+ const standardKeys=new Set(defaultRoster.map(r=>r.name));
+ const guests=savedRoster.filter(player=>!standardKeys.has(keyFor(player))).map(player=>({...player,isGuest:true}));
+ roster.push(...guests);
+ return {...seed,...d,roster,coaches:mergeCoachDirectories(d.coaches)};
 }
 function mergeCoachDirectories(savedCoaches){
  const merged=new Map(defaultCoaches.map(coach=>[String(coach.coachEmail||'').trim().toLowerCase(),{...coach}]));
@@ -7144,9 +7152,14 @@ function bindRecord(){
   resetTimer();modal=null;recordType='';render();
  };
 }
-try{render()}
+try{
+ render();
+ const root=document.getElementById('app');
+ if(root)delete root.dataset.hotbBooting;
+}
 catch(error){
  console.error('HotB initial render failed',error);
+ const root=document.getElementById('app');if(root)delete root.dataset.hotbBooting;
  const app=document.getElementById('app');
  const message=String(error?.message||error||'unknown').slice(0,180);
  const stack=String(error?.stack||'').split('\n').slice(0,3).join(' | ').slice(0,260);
